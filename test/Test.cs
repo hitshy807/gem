@@ -1,4 +1,5 @@
-// 자체 시험. 사용: GemTest.exe codec|hsms|gem|spool|more|serial|serialnoise [초] [빈도] [single|multi]|gem300|gem300rand [초]|soak [초]|replay <로그> [설정]|codeclog <로그>
+// 자체 시험. bin\GemDriver.exe(C++)를 띄워 놓고 고객사 서버와 장비 프로그램 역할을 한다. 서버 역할의 통신 코드(test\peer)는 C#으로 따로 만든 것이라, 양쪽이 같은 실수를 해서 통과하는 일을 줄인다.
+// 사용: GemTest.exe codec|hsms|gem|spool|more|serial|serialnoise [초] [빈도] [single|multi]|gem300|gem300rand [초]|soak [초]|replay <로그> [설정]|codeclog <로그>
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -24,26 +25,13 @@ static partial class T
         AppDomain.CurrentDomain.UnhandledException += (s, e) => { Console.WriteLine("FAIL 처리되지 않은 예외 " + e.ExceptionObject); Environment.Exit(9); };
         try
         {
-            switch (a[0]) { case "codec": Codec(); break; case "codeclog": CodecLog(a[1]); break; case "hsms": Hsms(); break; case "gem": Gem(); break; case "spool": SpoolTest(); break; case "more": More(); break; case "serial": Serial(); break; case "serialnoise": SerialNoise(a.Length > 1 ? int.Parse(a[1]) : 10, a.Length > 2 ? int.Parse(a[2]) : 750, a.Length > 3 && a[3] == "single", a.Length > 4 ? int.Parse(a[4]) : 11); break; case "gem300": G300(); break; case "gem300rand": G300Random(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "soak": Soak(a.Length > 1 ? int.Parse(a[1]) : 40); break; case "replay": Replay(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : "gem_config_from_log.json"); break; default: return 2; }
+            switch (a[0]) { case "codec": Codec(); break; case "codeclog": CodecLog(a[1]); break; case "hsms": Hsms(); break; case "gem": Gem(); break; case "spool": SpoolTest(); break; case "more": More(); break; case "serial": Serial(); break; case "serialnoise": SerialNoise(a.Length > 1 ? int.Parse(a[1]) : 10, a.Length > 2 ? int.Parse(a[2]) : 750, a.Length > 3 && a[3] == "single", a.Length > 4 ? int.Parse(a[4]) : 11); break; case "fuzz": Fuzz(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "gem300": G300(); break; case "gem300rand": G300Random(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "soak": Soak(a.Length > 1 ? int.Parse(a[1]) : 40); break; case "replay": Replay(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : "gem_config_from_log.json"); break; default: return 2; }
         }
         catch (Exception e) { bad++; Console.WriteLine("FAIL 시험 중단: " + e); }
         Console.WriteLine("== " + a[0] + ": " + ok + " 통과, " + bad + " 실패, " + w.Elapsed.TotalSeconds.ToString("0.0") + "초"); return bad == 0 ? 0 : 1;
     }
 
     // ---------------- 공통 도구 ----------------
-    sealed class Rig : IDisposable
-    {
-        public GemConfig C; public FileLog Log; public GemEquipment G; public Gateway W; public string Dir; public Api Api;
-        public Rig(Action<GemConfig> f = null, string file = "gem_config.json", string dir = null)
-        {
-            Dir = dir ?? Path.Combine(Path.GetTempPath(), "gemtest_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Dir);
-            C = GemConfig.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "config", file));
-            C.ip = "127.0.0.1"; C.port = 0; C.apiPort = 0; C.logDir = Path.Combine(Dir, "log"); C.dataDir = Path.Combine(Dir, "data"); C.recipeDir = Path.Combine(Dir, "recipe"); C.t3 = 3; C.t5 = 1; C.commDelay = 1; C.hostReplySeconds = 1;
-            if (f != null) f(C); Log = new FileLog(C.logDir, 5, false); G = new GemEquipment(C, Log); W = new Gateway(G, 0, Log); G.Start(); Api = new Api(W.Port);
-        }
-        public void Stop() { Api.Dispose(); W.Dispose(); G.Dispose(); Log.Dispose(); }
-        public void Dispose() { Stop(); try { Directory.Delete(Dir, true); } catch { } }
-    }
     sealed class Host : IDisposable
     {
         public ISecsLink H; public ConcurrentQueue<Message> Got = new ConcurrentQueue<Message>(), All = new ConcurrentQueue<Message>(); public Func<Message, Item> Answer; public int Port; public ushort Dev; public volatile bool Mute; public bool Keep;
@@ -97,23 +85,36 @@ static partial class T
     static Item Ev(bool on, params long[] v) { return Item.L(Item.Bool(on), Item.L(v.Select(U))); }
 
     // ---------------- 1. 본문 변환 ----------------
+    // 드라이버는 S2F25로 받은 본문을 풀었다가 다시 만들어 돌려준다. S2F21은 JSON으로 바꿔 장비 프로그램에 넘기게 해 두고, 받은 JSON을 그대로 답하면 드라이버가 다시 본문으로 바꾼다.
     static void Codec()
     {
-        var rnd = new Random(7); Func<int, Item> gen = null; var types = ((Fmt[])Enum.GetValues(typeof(Fmt))).ToArray();
+        var rnd = new Random(7); Func<int, Item> gen = null; var types = ((Fmt[])Enum.GetValues(typeof(Fmt))).ToArray(); int[] codes = { 1, 2, 3, 8, 10, 11, 13 }; string[] words = { "ABC", "온도 이상", "スライス", "检查完成", "檢查完成", "Zelle", "" }; var wordOf = new Dictionary<int, string[]> { { 1, words }, { 2, words }, { 3, new[] { "ABC", "" } }, { 8, new[] { "スライス", "ABC" } }, { 10, new[] { "온도 이상", "뷁" } }, { 11, new[] { "检查完成" } }, { 13, new[] { "檢查完成" } } };
         gen = d =>
         {
             var t = types[rnd.Next(types.Length)]; if (t == Fmt.L) return d > 5 ? Item.L() : Item.L(Enumerable.Range(0, rnd.Next(6)).Select(_ => gen(d + 1)));
-            if (t == Fmt.A || t == Fmt.J) return Item.Make(t, new string(Enumerable.Range(0, rnd.Next(400)).Select(_ => (char)rnd.Next(256)).ToArray()));
-            int n = rnd.Next(5); double lim = t == Fmt.I1 ? 127 : t == Fmt.I2 ? 32767 : t == Fmt.U1 || t == Fmt.B ? 255 : t == Fmt.U2 || t == Fmt.W ? 65535 : t == Fmt.U8 || t == Fmt.I8 ? 9e15 : 2e9;
+            if (t == Fmt.A || t == Fmt.J) return Item.Make(t, new string(Enumerable.Range(0, rnd.Next(400)).Select(_ => (char)rnd.Next(256)).ToArray())); if (t == Fmt.W) { int c = codes[rnd.Next(codes.Length)]; return Item.W(c, wordOf[c][rnd.Next(wordOf[c].Length)]); }
+            int n = rnd.Next(5); double lim = t == Fmt.I1 ? 127 : t == Fmt.I2 ? 32767 : t == Fmt.U1 || t == Fmt.B ? 255 : t == Fmt.U2 ? 65535 : t == Fmt.U8 || t == Fmt.I8 ? 9e15 : 2e9;
             bool neg = t.ToString()[0] == 'I' || t.ToString()[0] == 'F'; return Item.Make(t, Enumerable.Range(0, n).Select(_ => t == Fmt.BL ? (object)(rnd.Next(2) == 0) : t == Fmt.F4 || t == Fmt.F8 ? (object)(rnd.NextDouble() * 1e5 - 5e4) : (object)Math.Floor(rnd.NextDouble() * lim * (neg && rnd.Next(2) == 0 ? -1 : 1))).ToArray());
         };
-        int fail = 0; for (int i = 0; i < 20000; i++) { var x = gen(0); var b = Item.Encode(x); var y = Item.Decode(b); if (!Same(x, y) || !Same(Item.FromJson(Json.Parse(Json.Text(x.ToJson()))), x)) fail++; }
-        Ck("무작위 항목 2만 개: 바이트·JSON 왕복 일치", fail == 0, fail);
-        Ck("길이 경계(255/256/65535/65536)", new[] { 0, 255, 256, 65535, 65536 }.All(n => { var x = Item.A(new string('x', n)); return Item.Decode(Item.Encode(x)).Raw.Length == n; }));
-        int other = 0, rej = 0; for (int i = 0; i < 200000; i++) { var b = new byte[rnd.Next(1, 40)]; rnd.NextBytes(b); if (rnd.Next(2) == 0) b[0] = (byte)(1 | rnd.Next(64) << 2); try { Item.Decode(b); } catch (SecsFormatException) { rej++; } catch (Exception e) { other++; Console.WriteLine(e); } }
-        Ck("깨진 본문 20만 개: 예상한 오류만 발생", other == 0, "거부 " + rej);
-        var deep = Enumerable.Repeat(new byte[] { 1, 1 }, 5000).SelectMany(x => x).ToArray(); try { Item.Decode(deep); Ck("지나치게 깊은 리스트 거부", false); } catch (SecsFormatException) { Ck("지나치게 깊은 리스트 거부", true); }
-        foreach (var bad1 in new object[] { new object[] { Fmt.U1, 256 }, new object[] { Fmt.U4, -1 }, new object[] { Fmt.U2, "abc" }, new object[] { Fmt.A, "한글" } }) { var z = (object[])bad1; try { Item.Make((Fmt)z[0], z[1]); Ck("범위를 넘는 값 거부 " + z[1], false); } catch (SecsFormatException) { Ck("범위를 넘는 값 거부 " + z[1], true); } }
+        using (var r = new Rig(c => { c.passthrough = new[] { "S2F21" }; c.onlineCheck = false; c.logMaxLines = 5; c.linktest = 0; c.hostReplySeconds = 10; c.t3 = 20; }))
+        {
+            using (var h = new Host(r.G.Port))
+            {
+                Until(() => r.G.Online); int fail = 0, jfail = 0; Item sent = null; bool stop = false; var th = new Thread(() => { while (!stop) { var d = r.Api.Wait("message", 200); if (d == null) continue; Item got; try { got = Item.FromJson(d["body"]); } catch (Exception e) { Console.WriteLine(e.Message); got = null; } if (got == null || !Same(got, sent)) Interlocked.Increment(ref jfail); r.Api.Call("reply", new { token = d["token"], body = d["body"] }); } }); th.Start();
+                for (int i = 0; i < 200; i++) { var x = Item.L(Enumerable.Range(0, 100).Select(_ => gen(0))); if (!Same(h.Q(2, 25, x), x)) fail++; sent = x; if (!Same(h.Q(2, 21, x), x)) jfail++; } stop = true; th.Join();
+                Ck("무작위 항목 2만 개: 드라이버를 거쳐도 바이트 일치", fail == 0, fail); Ck("무작위 항목 2만 개: JSON으로 바꿨다가 되돌려도 일치", jfail == 0, jfail);
+                Ck("길이 경계(255/256/65535/65536)", new[] { 0, 255, 256, 65535, 65536 }.All(n => { var x = Item.A(new string('x', n)); return Same(h.Q(2, 25, x), x); }));
+                foreach (var z in new[] { new[] { "U1", "256" }, new[] { "U4", "-1" }, new[] { "U2", "abc" }, new[] { "A", "한글" }, new[] { "I1", "-129" }, new[] { "U8", "18446744073709551616" } }) Ck("범위를 넘는 값 거부 " + z[1], !(bool)r.Api.Call("send", new { s = 1, f = 1, body = D("t", z[0], "v", z[1]) })["ok"]);
+            }
+            // 깨진 본문: 상대역(C#)이 틀렸다고 보는 것은 드라이버도 S9F7로 거절하고, 맞다고 보는 것은 똑같이 되돌려 주어야 한다
+            var s = Sel(r); s.Send(Fr(0, 1, 0x81, 13, new byte[] { 1, 0 }, 1)); RdUntil(s, x => x[5] == 0 && x[3] == 14); int differ = 0, good = 0, total = 6000; string ex = "";
+            for (int i = 0; i < total; i++)
+            {
+                byte[] b = new byte[rnd.Next(1, 40)]; rnd.NextBytes(b); if (rnd.Next(2) == 0) b[0] = (byte)(1 | rnd.Next(64) << 2); if (rnd.Next(4) == 0) { b = Item.Encode(gen(3)); if (rnd.Next(2) == 0) b[rnd.Next(b.Length)] ^= (byte)(1 << rnd.Next(8)); } Item v = null; bool okHere = true; try { v = Item.Decode(b); good++; } catch (SecsFormatException) { okHere = false; }
+                s.Send(Fr(0, (uint)(1000 + i), 0x82, 25, b, 1)); var a = RdUntil(s, x => x[5] == 0 && (x[2] == 2 && x[3] == 26 || x[2] == 9)); bool okThere = a != null && a.Length > 9 && a[2] == 2; if (okHere != okThere || okHere && !a.Skip(10).SequenceEqual(Item.Encode(v))) { differ++; if (ex == "") ex = BitConverter.ToString(b); }
+            }
+            Ck("깨진 본문 " + total + "개: 받아들이고 거절하는 판단이 상대역과 일치", differ == 0 && good > 100 && good < total, "정상 " + good + ", 다름 " + differ + " " + ex); var deep = Enumerable.Repeat(new byte[] { 1, 1 }, 5000).SelectMany(x => x).ToArray(); s.Send(Fr(0, 9, 0x82, 25, deep, 1)); var q = RdUntil(s, x => x[5] == 0 && (x[2] & 127) == 9); Ck("지나치게 깊은 리스트 거부", q.Length > 10 && q[3] == 7); s.Close();
+        }
     }
 
     // ---------------- 로그 읽기 ----------------
@@ -139,7 +140,7 @@ static partial class T
     }
     static void CodecLog(string path)
     {
-        var l = LoadLog(path); int same = l.Count(x => Same(Item.Decode(Item.Encode(x.Body)), x.Body)); Ck("실제 로그 메시지 왕복 변환", same == l.Count && l.Count > 1000, same + "/" + l.Count + ", 종류 " + l.Select(x => x.S * 1000 + x.F).Distinct().Count() + ", 로그에서 본문이 잘린 것 " + l.Count(x => x.Cut));
+        var l = LoadLog(path); int same = 0; using (var r = new Rig(c => { c.logMaxLines = 5; c.onlineCheck = false; c.t3 = 20; })) using (var h = new Host(r.G.Port)) { Until(() => r.G.Online); foreach (var x in l) if (x.Body == null || Same(h.Q(2, 25, x.Body), x.Body)) same++; } Ck("실제 로그 메시지를 드라이버에 보내 그대로 돌아오는지", same == l.Count && l.Count > 1000, same + "/" + l.Count + ", 종류 " + l.Select(x => x.S * 1000 + x.F).Distinct().Count() + ", 로그에서 본문이 잘린 것 " + l.Count(x => x.Cut));
     }
 
     // ---------------- 2. HSMS ----------------
@@ -256,8 +257,6 @@ static partial class T
                 }
             }
         }
-        var d2 = Path.Combine(Path.GetTempPath(), "gemspool_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d2); var sp = new Spool(Path.Combine(d2, "s"), 3, true, _ => { }); for (byte i = 0; i < 6; i++) sp.Add(6, i, new byte[] { i }); byte s1, f1; byte[] b1; sp.Peek(out s1, out f1, out b1); Ck("가득 차면 오래된 것부터 버림", sp.Count == 3 && f1 == 3); sp.Dispose();
-        sp = new Spool(Path.Combine(d2, "big"), 1000, false, _ => { }); for (int i = 0; i < 60; i++) sp.Add(6, (byte)i, Enumerable.Repeat((byte)i, 1000000).ToArray()); bool good = true; for (int i = 0; i < 59; i++) { sp.Peek(out s1, out f1, out b1); good &= f1 == i && b1.Length == 1000000 && b1.All(z => z == i); sp.Pop(); } Ck("큰 저장 파일 정리 뒤에도 내용 정확", good && new FileInfo(Path.Combine(d2, "big")).Length < 40000000); sp.Dispose(); Directory.Delete(d2, true);
     }
 
     // ---------------- 5. 연속 운전(가속) ----------------
@@ -265,7 +264,7 @@ static partial class T
     {
         using (var r = new Rig(c => { c.spoolEnabled = true; c.onlineCheck = false; c.linktest = 1; }))
         {
-            int sent = 0; var seen = new List<int>(); var rnd = new Random(5); var w = Stopwatch.StartNew(); bool stop = false, slow = sec > 120; /* 장시간 시험은 실제 장비와 비슷한 속도로 */ int drops = 0, polls = 0; long maps = 0, mem0 = 0; int th0 = 0, hd0 = 0; var p = Process.GetCurrentProcess(); string err = null;
+            int sent = 0; var seen = new List<int>(); var rnd = new Random(5); var w = Stopwatch.StartNew(); bool stop = false, slow = sec > 120; /* 장시간 시험은 실제 장비와 비슷한 속도로 */ int drops = 0, polls = 0; long maps = 0, mem0 = 0; int th0 = 0, hd0 = 0; var p = r.P; string err = null;
             using (var h = new Host(r.G.Port)) { h.Q(2, 33, Def(10, 1001)); h.Q(2, 35, Def(1000, 10)); h.Q(2, 37, Ev(true, 1000)); }
             var prod = new Thread(() => { try { while (!stop) { r.Api.Ok("event", new { ceid = 1000, values = D(1001, (sent).ToString()) }); sent++; if (slow) Thread.Sleep(200); else if (sent % 20 == 0) Thread.Sleep(15); } } catch (Exception e) { err = e.ToString(); } }); prod.Start();
             string big = new string('1', 5200);
@@ -278,12 +277,12 @@ static partial class T
                     while (life.ElapsedMilliseconds < span) { h.Q(1, 3, Item.L(U(4), U(1101))); polls++; if (rnd.Next(12) == 0) { if ((bool)r.Api.Call("mapUpload", new { strip = "S", operation = "1", origin = 2, rows = 40, cols = 130, block = 2, map = big })["ok"]) maps++; } if (r.G.Status()["spooled"].ToString() != "0" && rnd.Next(5) == 0) h.H.Request(6, 23, Item.U1(0)); drain(h); Thread.Sleep(slow ? 200 : 5); }
                     if (rnd.Next(2) == 0) { h.Mute = true; Thread.Sleep(20); } h.H.Dispose(); drain(h);
                 }
-                drops++; if (mem0 == 0 && w.Elapsed.TotalSeconds > sec * 0.3) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); mem0 = GC.GetTotalMemory(true); p.Refresh(); th0 = p.Threads.Count; hd0 = p.HandleCount; }
+                drops++; if (mem0 == 0 && w.Elapsed.TotalSeconds > sec * 0.3) { p.Refresh(); mem0 = p.PrivateMemorySize64; th0 = p.Threads.Count; hd0 = p.HandleCount; }
             }
             stop = true; prod.Join(); using (var h = new Host(r.G.Port)) { Until(() => { if (h.Q(6, 23, Item.U1(0)).Int() == 2) return true; Thread.Sleep(100); drain(h); return false; }, 30000); Thread.Sleep(300); drain(h); }
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); long mem1 = GC.GetTotalMemory(true); p.Refresh(); var lost = Enumerable.Range(0, sent).Except(seen).ToList(); var dup = seen.Count - seen.Distinct().Count(); var firsts = seen.Distinct().ToList(); bool ordered = firsts.SequenceEqual(firsts.OrderBy(z => z));
+            p.Refresh(); long mem1 = p.PrivateMemorySize64; var lost = Enumerable.Range(0, sent).Except(seen).ToList(); var dup = seen.Count - seen.Distinct().Count(); var firsts = seen.Distinct().ToList(); bool ordered = firsts.SequenceEqual(firsts.OrderBy(z => z));
             Ck("API 오류 없음", err == null, err); Ck("이벤트 유실 없음", lost.Count == 0, "보냄 " + sent + ", 유실 " + lost.Count + (lost.Count > 0 ? " 예: " + string.Join(",", lost.Take(5)) : "")); Ck("순서 유지", ordered); Console.WriteLine("INFO 강제 단선 " + drops + "회, 상태 조회 " + polls + "회, 맵 " + maps + "장, 단선 순간 중복 전송 " + dup + "건"); Ck("중복은 단선 횟수 이하", dup <= drops + 1, dup);
-            mem1 -= seen.Capacity * 4L; Ck("메모리 증가 없음", mem1 < mem0 + 8000000, (mem0 / 1024) + "KB → " + (mem1 / 1024) + "KB"); Ck("스레드·핸들 증가 없음", p.Threads.Count <= th0 + 10 && p.HandleCount < hd0 + 150, "스레드 " + th0 + "→" + p.Threads.Count + ", 핸들 " + hd0 + "→" + p.HandleCount);
+            Ck("메모리 증가 없음", mem1 < mem0 + 8000000, (mem0 / 1024) + "KB → " + (mem1 / 1024) + "KB"); Ck("스레드·핸들 증가 없음", p.Threads.Count <= th0 + 10 && p.HandleCount < hd0 + 150, "스레드 " + th0 + "→" + p.Threads.Count + ", 핸들 " + hd0 + "→" + p.HandleCount);
         }
     }
 

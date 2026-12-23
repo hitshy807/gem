@@ -12,6 +12,7 @@ using GemDriver;
 
 static partial class T
 {
+    static int FreePort() { var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int p = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); return p; }
     static Item Link(long ce, params long[] rpt) { return Item.L(U(1), Item.L(Item.L(U(ce), Item.L(rpt.Select(U))))); }
     static Item Lim(long vid, params Item[] l) { return Item.L(U(1), Item.L(Item.L(U(vid), Item.L(l)))); }
     static Item L1(int id, Item up, Item lo) { return Item.L(Item.B((byte)id), Item.L(up, lo)); }
@@ -29,6 +30,31 @@ static partial class T
             stop = true; th.Join(); Ck("접속하면 첫 줄은 항상 hello(알림이 쏟아지는 중에 200번 접속)", first == 200, first.ToString());
             r.Api.Dispose(); Ck("접속한 장비 프로그램이 없으면 S10F3에 2(표시할 곳 없음)", Until(() => say() == 2)); using (var a = new Api(r.W.Port)) Ck("  다시 붙으면 0", Until(() => say() == 0));
         }
+        // 양쪽이 동시에 S1F13을 보내고, 서버가 장비 것에는 답하지 않는 경우
+        using (var r = new Rig(c => c.t3 = 3))
+        {
+            var s = Sel(r); var b = RdUntil(s, z => z[5] == 0); Ck("양쪽이 동시에 S1F13: 서버 것을 받으면", b != null && b[2] == 0x81 && b[3] == 13); var t = Stopwatch.StartNew(); s.Send(Fr(0, 50, 0x81, 13, new byte[] { 1, 0 }, 1)); b = RdUntil(s, z => z[5] == 0); bool a14 = b != null && b[2] == 1 && b[3] == 14; b = RdUntil(s, z => z[5] == 0); Ck("  답을 기다리지 않고 바로 온라인 전환", a14 && b != null && b.Length >= 10 && b[2] == 0x81 && b[3] == 1 && t.ElapsedMilliseconds < 1500, t.ElapsedMilliseconds + "ms");
+            s.Send(Fr(0, (uint)(b[6] << 24 | b[7] << 16 | b[8] << 8 | b[9]), 1, 2, new byte[] { 1, 0 }, 1)); Ck("  온라인", Until(() => r.G.Online)); b = Rd(s, 3500); Ck("  시간 초과(S9F9)를 보내지 않음", b != null && b.Length == 0); s.Close();
+        }
+        // 실행 파일의 명령
+        using (var r = new Rig(c => { c.port = FreePort(); c.variables.Add(new VarDef { id = 1001, name = "LotName", type = "W" }); }, cf)) using (var h = new Host(r.G.Port))
+        {
+            string cfg = Path.Combine(r.Dir, "gem_config.json"), o; Until(() => r.G.Online); int code = Run(out o, cfg); Ck("같은 설정으로 두 번 실행하면 알려 주고 끝남", code == 3 && o.Contains("이미 실행 중"), code + " " + o); code = Run(out o, "--check", cfg); Ck("--check: 설정 확인", code == 0, code + " " + o); code = Run(out o, "--list", cfg); Ck("--list: 번호표", code == 0 && o.Contains("CarrierID") && o.Contains("MaterialReceived"), code.ToString()); code = Run(out o, "--nope"); Ck("모르는 옵션은 알려 줌", code == 2 && o.Contains("--nope"), code + " " + o);
+            h.Answer = m => m.Stream == 2 && m.Function == 25 ? m.Body : null; var a = r.Api.Call("send", new { sml = "S2F25 W <B 0x01 0x02>." }); object body; Ck("SML로 써서 보내고 SML로 답 받기", (bool)a["ok"] && Json.Text(a["result"]).Contains("S2F26") && Json.Text(a["result"]).Contains("0x01 0x02"), Json.Text(a)); a = r.Api.Call("send", new { sml = "S2F25 W <B 0x01" }); Ck("  틀린 SML은 보내지 않고 알려 줌", !(bool)a["ok"] && a["error"].ToString().Contains("SML") && !a.TryGetValue("result", out body), Json.Text(a));
+            h.Q(2, 33, Def(70, 1001)); h.Q(2, 35, Link(9001, 70)); h.Q(2, 37, Ev(true, 9001)); r.Api.Ok("event", new { ceid = 9001, values = D(1001, D("t", "W", "v", "온도 이상")) }); var e = WaitEv(h, 9001); Ck("한글(W 형식)을 이벤트에 실어 보냄", e != null && e.Body[2][0][1][0].Type == Fmt.W && e.Body[2][0][1][0].Text == "온도 이상", e == null ? "없음" : e.Body.ToString());
+            var p = r.P; code = Run(out o, "--stop", cfg); Ck("--stop: 돌고 있는 드라이버를 정상 종료", code == 0 && p.WaitForExit(3000) && p.ExitCode == 0, code + " " + o); code = Run(out o, "--stop", cfg); Ck("  돌고 있지 않으면 알려 줌", code == 4, code + " " + o); r.P = null;
+        }
+        // 명령 하나만 보내고 끝내는 프로그램(받은 글을 읽지 않고 닫으면 Windows가 보낸 것까지 버리므로 끝까지 읽고 닫는다)
+        using (var r = new Rig(null, cf)) using (var h = new Host(r.G.Port))
+        {
+            Until(() => r.G.Online); int got = 0; for (int i = 0; i < 100; i++) { using (var a = new TcpClient("127.0.0.1", r.W.Port)) { var b = System.Text.Encoding.UTF8.GetBytes("{\"cmd\":\"terminal\",\"text\":\"ONE\"}\n"); a.GetStream().Write(b, 0, b.Length); var st = a.GetStream(); a.ReceiveTimeout = 2000; a.Client.Shutdown(SocketShutdown.Send); try { while (st.ReadByte() >= 0) { } } catch (IOException) { } } if (h.Wait(10, 1, 300) != null) got++; } Ck("한 줄 보내고 보내기를 끝내도 처리(100번)", got == 100, got.ToString());
+        }
+        // 서버가 답하지 않는데 답을 기다리는 명령을 쏟아부음
+        using (var r = new Rig(c => { c.t3 = 4; }, cf)) using (var h = new Host(r.G.Port))
+        {
+            Until(() => r.G.Online); r.P.Refresh(); int t0 = r.P.Threads.Count; h.Mute = true; using (var a = new TcpClient("127.0.0.1", r.W.Port)) { var sb = new System.Text.StringBuilder(); for (int i = 0; i < 3000; i++) sb.Append("{\"id\":" + i + ",\"cmd\":\"terminal\",\"text\":\"T\"}\n"); var b = System.Text.Encoding.UTF8.GetBytes(sb.ToString()); a.GetStream().Write(b, 0, b.Length); int refused = 0; var rd = new StreamReader(a.GetStream()); a.ReceiveTimeout = 3000; string l; while (refused < 1984 && (l = rd.ReadLine()) != null) if (l.Contains("너무 많습니다")) refused++; r.P.Refresh(); int t1 = r.P.Threads.Count; Ck("답을 기다리는 명령 3천 개: 스레드는 정해진 수까지만", t1 - t0 <= 20, t0 + "→" + t1); Ck("  넘치는 것은 바로 거절", refused >= 1984 && refused <= 2000, refused.ToString()); }
+            var w = Stopwatch.StartNew(); r.Api.Ok("status"); h.Mute = false; Ck("  그동안 다른 명령과 서버 요청은 바로 처리", h.Q(1, 1).Count == 2 && w.ElapsedMilliseconds < 500, w.ElapsedMilliseconds + "ms"); Ck("  끊고 나간 프로그램의 남은 명령은 버림", Until(() => { try { return Convert.ToInt64(r.Api.Ok("terminal", new { text = "X" })) == 0; } catch (Exception) { return false; } }, 9000), w.ElapsedMilliseconds + "ms");
+        }
         // 드라이버가 값을 채우는 변수
         using (var r = new Rig(c => { c.spoolEnabled = true; c.spoolMax = 3; }, cf))
         {
@@ -36,8 +62,10 @@ static partial class T
             var v = h.Q(1, 3, Item.L(U(2), U(3), U(5), U(8), U(20), U(21), U(22), U(23))); Ck("상태 변수: 켠 이벤트·켠 알람·난 알람·직전 제어 상태", v[0].Count == 1 && v[0][0].Int() == 9001 && v[1][0].Int() == 10101 && v[2][0].Int() == 10101 && v[3].Int() == 2, v.ToString()); Ck("  저장한 적이 없으면 0과 빈 값", v[4].Int() == 0 && v[5].Int() == 0 && v[6].Count == 0 && v[7].Count == 0);
             h.Dispose(); Until(() => !(bool)r.G.Status()["communicating"]); for (int i = 0; i < 5; i++) r.Api.Call("event", new { ceid = 9001 }); Until(() => Convert.ToInt32(r.G.Status()["spooled"]) == 3); Thread.Sleep(200); h = new Host(r.G.Port); Until(() => r.G.Online); v = h.Q(1, 3, Item.L(U(20), U(21), U(22), U(23))); Ck("저장 3건 한도에 5건: 저장된 수 3, 저장하려 한 수 5, 시작·가득 찬 시각", v[0].Int() == 3 && v[1].Int() == 5 && v[2].Count == 16 && v[3].Count == 16 && string.CompareOrdinal(v[2].Text, v[3].Text) <= 0, v.ToString()); h.Dispose();
         }
-        { string err = ""; try { Json.Parse<GemConfig>("{\"variables\":[{\"id\":1,\"builtin\":\"clok\"}],\"events\":[{\"id\":1,\"builtin\":\"remot\"}]}").Check(); } catch (InvalidDataException e) { err = e.Message; } foreach (string n in new[] { "gem_config.json", "gem_config_gem300.json" }) { var c = GemConfig.Load(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "config", n)); Ck("기본 설정에 드라이버가 채우는 변수와 이벤트가 모두 있음(" + n + ")", GemConfig.VarBuiltins.All(b => c.variables.Any(v => v.builtin == b)) && GemConfig.EventBuiltins.All(b => c.events.Any(e => e.builtin == b))); }
-          Ck("설정에 모르는 builtin이 있으면 알려 줌", err.Contains("clok") && err.Contains("remot"), err); }
+        {
+            string[] vb = { "clock", "controlState", "previousControlState", "model", "softwareRevision", "eventsEnabled", "alarmsEnabled", "alarmsSet", "alarmId", "spoolCount", "spoolTotal", "spoolStart", "spoolFull", "recipeName", "recipeChange", "changedConstant", "limitVariable", "eventLimit", "transitionType" }, eb = { "offline", "local", "remote", "recipeChanged", "constantChanged" }; foreach (string n in new[] { "gem_config.json", cf }) { var c = ReadConfig(Path.Combine(ConfigDir, n)); Ck("기본 설정에 드라이버가 채우는 변수와 이벤트가 모두 있음(" + n + ")", vb.All(b => c.variables.Any(v => v.builtin == b)) && eb.All(b => c.events.Any(e => e.builtin == b))); }
+            string tmp = Path.Combine(Path.GetTempPath(), "gemcfg_" + Guid.NewGuid().ToString("N") + ".json"), err; File.WriteAllText(tmp, "{\"variables\":[{\"id\":1,\"builtin\":\"clok\"}],\"events\":[{\"id\":1,\"builtin\":\"remot\"}]}"); int code = Run(out err, "--check", tmp); File.Delete(tmp); Ck("설정에 모르는 builtin이 있으면 알려 줌", code == 2 && err.Contains("clok") && err.Contains("remot"), err.Replace("\n", " ").Replace(tmp, "설정파일"));
+        }
         using (var r = new Rig(null, cf)) using (var h = new Host(r.G.Port))
         {
             dir = r.Dir; Until(() => r.G.Online); Message m; Item x; var b300 = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray();
@@ -114,6 +142,12 @@ static partial class T
     }
     static void Serial()
     {
+        // 양쪽이 동시에 S1F13을 보내고, 서버가 장비 것에는 답하지 않는 경우
+        using (var w = new Wire()) using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = w.Port; c.t3 = 6; }))
+        {
+            w.Accept(); var b = w.Take(); Ck("양쪽이 동시에 S1F13: 서버 것을 받으면", b != null && b[2] == 0x81 && b[3] == 13 && w.Give(Wire.Block(1, 13, true, 50, Item.Encode(Item.L()))) == 6); var t = Stopwatch.StartNew(); b = w.Take(); bool a14 = b != null && b[2] == 1 && b[3] == 14; b = w.Take(); Ck("  답을 기다리지 않고 바로 온라인 전환(직렬)", a14 && b != null && b[2] == 0x81 && b[3] == 1 && t.ElapsedMilliseconds < 1500, t.ElapsedMilliseconds + "ms");
+            w.Give(Wire.Block(1, 2, false, (uint)(b[6] << 24 | b[7] << 16 | b[8] << 8 | b[9]), Item.Encode(Item.L()))); Ck("  온라인", Until(() => r.G.Online)); Ck("  시간 초과(S9F9)를 보내지 않음", w.Get(6500) == -1);
+        }
         // 글자 단위 규칙
         using (var w = new Wire()) using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = w.Port; c.t2 = 0.4; c.t1Ms = 150; c.retry = 2; c.t4 = 1; c.onlineCheck = false; c.t3 = 2; }))
         {

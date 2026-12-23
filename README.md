@@ -8,7 +8,7 @@
 고객사 서버  ←(이더넷 HSMS 또는 직렬 SECS-I)→  GemDriver.exe  ←(같은 PC 안, 포트 5100)→  장비 제어 프로그램
 ```
 
-장비 제어 프로그램과 분리된 실행 파일이라 C, C++, C# 어디서든 쓸 수 있습니다. 프로그램 하나를 설정으로 나눠 씁니다.
+C++17로 만든 실행 파일 하나이고, 따로 설치할 것이 없습니다. 장비 제어 프로그램과 분리되어 있어 C, C++, C# 어디서든 쓸 수 있습니다. 같은 프로그램을 설정으로 나눠 씁니다.
 
 | 용도 | 설정 파일 |
 |---|---|
@@ -17,10 +17,10 @@
 
 ## 빌드와 실행
 
-1. `build.cmd`를 실행하면 `bin\GemDriver.exe`가 생깁니다. Visual Studio가 없으면 Windows에 들어 있는 컴파일러로 빌드합니다. .NET Framework 4.5 이상이 필요합니다.
+1. `build.cmd`를 실행하면 `bin\GemDriver.exe`(64비트)가 생깁니다. 32비트는 `build.cmd x86`입니다. Visual Studio 2019 이상의 C++ 도구가 필요하고, 만들어진 실행 파일은 다른 PC에 복사만 하면 됩니다.
 2. 설정 파일에 포트, 장비 번호(`deviceId`), 변수·이벤트·알람·명령 번호를 고객사 사양서대로 적습니다.
 3. `bin\GemDriver.exe --check 설정파일`로 설정 오류를 확인합니다. `--list 설정파일`은 전체 번호표를 쉼표로 나눈 표로 보여 줍니다.
-4. `start.cmd 설정파일`로 실행합니다. 로그는 설정 파일 옆 `log` 폴더에 날짜별로 남습니다.
+4. `start.cmd 설정파일`로 실행합니다. 끝낼 때는 Ctrl+C나 `bin\GemDriver.exe --stop 설정파일`입니다. 로그는 설정 파일 옆 `log` 폴더에 날짜별로 남습니다.
 
 ## 장비 프로그램 연결
 
@@ -43,11 +43,16 @@
 {"id":3,"cmd":"alarm","alid":10101,"on":true}                    알람 발생/해제
 {"id":4,"cmd":"reply","token":7,"code":0}                        서버 명령에 답 (0 수락, 2 지금 불가)
 {"id":5,"cmd":"send","s":1,"f":1,"body":null}                    직접 메시지 보내기
-{"id":6,"cmd":"constant","ecid":5001,"value":60}                 장비 화면에서 설정값을 바꿨을 때
+{"id":6,"cmd":"send","sml":"S1F3 W <L <U4 4>>."}                SML로 쓰기. 답도 SML로 옴
+{"id":7,"cmd":"constant","ecid":5001,"value":60}                 장비 화면에서 설정값을 바꿨을 때
 status, get, online, offline, remote, local, terminal
 recipes, recipeUpload, recipeRequest, recipeSave, recipeChanged  레시피
 lotInfo, mapDownload, mapUpload                                  스트립 정보·맵 (S14F1/F3, 형식은 고객사마다 다름)
 ```
+
+- 한글 같은 글자는 변수 형식을 `W`로 하고 `{"t":"W","v":"온도 이상"}`로 보냅니다(UTF-8). 다른 문자 코드는 `"code":1`(UCS-2), `10`(EUC-KR)처럼 붙입니다.
+- 접속을 끊기 전에 받은 글을 끝까지 읽으세요. 읽지 않고 닫으면 Windows가 방금 보낸 것까지 버립니다.
+- 서버의 답을 기다리는 명령(`send`, `terminal` 등)은 16개까지 동시에 처리하고 1,000개까지 줄을 세웁니다. 넘으면 오류로 답합니다.
 
 서버가 시킨 일은 `{"evt":"command","token":7,"name":"START","params":[..]}`처럼 옵니다. 20초 안에 `reply`하지 않으면 거절로 처리됩니다.
 
@@ -126,16 +131,20 @@ S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취
 
 ## 시험
 
-`test\run_all.cmd`가 이 폴더만으로 되는 시험을 모두 돌립니다(약 2분). 결과 원본은 `test\results_20261223`에 있습니다.
+`test\run_all.cmd`가 이 폴더만으로 되는 시험을 모두 돌립니다(약 3분). 결과 원본은 `test\results_20261223`에 있습니다.
+
+시험 프로그램은 `GemDriver.exe`를 실제로 띄워 놓고 고객사 서버와 장비 프로그램 역할을 합니다. 서버 역할의 통신 코드(`test\peer`)는 C#으로 따로 만든 것입니다. 드라이버와 시험이 같은 코드를 쓰면 같은 실수를 서로 눈감아 주기 때문입니다.
 
 | 시험 (`bin\GemTest.exe 이름`) | 내용 | 통과 |
 |---|---|---|
-| `codec` | 메시지 변환 | 8 |
-| `hsms`, `gem`, `spool` | 이더넷 통신, 기본 기능, 끊긴 동안의 보고 | 18, 69, 15 |
-| `more` | 한계값 감시, 항목형 레시피 등 | 66 |
-| `serial`, `serialnoise` | 직렬 통신, 잡음이 섞인 선로 | 27, 6 |
+| `bin\GemUnit.exe` | C++ 부품: 본문·JSON·SML 변환, 저장 파일, 로그 | 40 |
+| `codec` | 메시지를 드라이버에 보냈다가 돌려받아 비교 | 11 |
+| `hsms`, `gem`, `spool` | 이더넷 통신, 기본 기능, 끊긴 동안의 보고 | 18, 69, 13 |
+| `more` | 한계값 감시, 항목형 레시피, 실행 파일 명령 등 | 84 |
+| `serial`, `serialnoise` | 직렬 통신, 잡음이 섞인 선로 | 31, 2 |
 | `gem300` | GEM300 절차 | 186 |
-| `gem300rand` | 무작위 요청을 쏟아부어 잘못된 상태 변화를 찾음 | 16 |
+| `gem300rand` | 무작위 요청을 쏟아부어 잘못된 상태 변화를 찾음 | 4 |
+| `fuzz` | 엉터리 메시지와 명령을 쏟아부어 죽거나 멈추는지 봄 | 5 |
 | `soak` | 연속 운전 40초. `test\run_soak.cmd 72`는 72시간 | 6 |
 | `codeclog`, `replay` | 실제 통신 로그 재생. 로그, 그 설정, 재생 결과는 고객사 정보라 저장소에 없음 | 1, 19 |
 
@@ -148,3 +157,7 @@ python test\interop_gem300.py  bin\x64\sample_gem300_cpp.exe secs1 직렬 통신
 ```
 
 실제 COM 포트로는 시험하지 못했습니다.
+
+## 가져다 쓴 오픈소스
+
+JSON 읽기, 메시지 본문 변환의 뼈대, SML 읽기는 [secs4netcpp](https://github.com/735754647/secs4netcpp)(C++, MIT)의 코드를 고쳐 넣었습니다. 통신, GEM, GEM300 부분은 직접 만들었습니다. 고쳐 쓴 파일과 라이선스 전문은 `THIRD_PARTY_NOTICES.txt`에 있고, 프로그램을 남에게 줄 때 함께 주어야 합니다.

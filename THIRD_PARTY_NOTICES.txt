@@ -1,0 +1,30 @@
+GemDriver에 들어 있는 다른 사람의 코드
+
+secs4netcpp  https://github.com/735754647/secs4netcpp  (커밋 61d550bf843622b4cbf4323c6f82d2be4e447053)
+  고쳐서 쓴 곳
+    src/json.hpp, src/json.cpp   JSON 읽기와 글자 처리   (원본 src/json.cpp, src/text_util.hpp)
+    src/item.hpp, src/item.cpp   메시지 본문 변환의 뼈대 (원본 src/item.cpp)
+    src/sml.cpp                  SML 읽기                (원본 src/sml.cpp)
+  프로그램을 남에게 줄 때 이 파일도 함께 주어야 한다. 아래는 원본의 라이선스 전문이다.
+
+MIT License
+
+Copyright (c) Hsin-chang He
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

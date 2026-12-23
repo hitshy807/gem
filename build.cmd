@@ -1,24 +1,27 @@
 @echo off
-rem build.cmd [win]   Builds bin\GemDriver.exe and bin\GemTest.exe (runs on .NET Framework 4.5 or later)
-rem Uses the Visual Studio compiler if found. Otherwise, or with "win", uses the compiler that comes with Windows.
+rem build.cmd [x64^|x86]  Builds bin\GemDriver.exe (C++17, no external libraries) and the test programs
+rem Needs Visual Studio 2019 or later with "Desktop development with C++". The 14.4x toolset is used if installed (its programs also run on Windows 7).
 setlocal
 cd /d "%~dp0"
-set "CSC="
-set "VSW=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-set "REF=%ProgramFiles(x86)%\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.5"
-if /i "%~1"=="win" goto win
-if not exist "%REF%\mscorlib.dll" goto win
-if not exist "%VSW%" goto win
-for /f "usebackq delims=" %%i in (`"%VSW%" -latest -products * -find MSBuild\**\Roslyn\csc.exe`) do if not defined CSC set "CSC=%%i"
-if not defined CSC goto win
-set OPT=/nologo /noconfig /nostdlib /utf8output /langversion:latest /r:"%REF%\mscorlib.dll" /r:"%REF%\System.dll" /r:"%REF%\System.Core.dll" /r:"%REF%\System.Web.Extensions.dll"
-goto make
-:win
-set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-set OPT=/nologo /utf8output /r:System.Web.Extensions.dll
-:make
-set OPT=%OPT% /codepage:65001 /optimize+ /debug:pdbonly /warn:4
-if not exist bin mkdir bin
-"%CSC%" %OPT% /target:exe /out:bin\GemDriver.exe src\*.cs || exit /b 1
-if exist test\*.cs "%CSC%" %OPT% /target:exe /r:bin\GemDriver.exe /out:bin\GemTest.exe test\*.cs || exit /b 1
-echo BUILD OK
+set "ARCH=%~1"
+if not defined ARCH set "ARCH=x64"
+set "VC="
+set "VER="
+for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find VC\Auxiliary\Build\vcvarsall.bat`) do set "VC=%%i"
+for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -products * -find VC\Tools\MSVC\14.4*\bin\Hostx64\%ARCH%\cl.exe`) do for %%d in ("%%~dpi..\..\..") do (set "VER=%%~nxd" & set "VC=%%~dpd..\..\Auxiliary\Build\vcvarsall.bat")
+if not defined VC echo Visual C++ not found & exit /b 1
+if defined VER (call "%VC%" %ARCH% -vcvars_ver=%VER% >nul 2>nul) else (call "%VC%" %ARCH% >nul 2>nul)
+set "OBJ=bin\obj_%ARCH%"
+if not exist %OBJ%\src mkdir %OBJ%\src
+set OPT=/nologo /std:c++17 /EHsc /W4 /WX /O2 /MT /utf-8 /MP
+cl %OPT% /c src\*.cpp /Fo%OBJ%\src\ || exit /b 1
+link /nologo /out:bin\GemDriver.exe %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+if not exist test\unit.cpp goto done
+cl %OPT% /c test\unit.cpp /Fo%OBJ%\ || exit /b 1
+move /y %OBJ%\src\main.obj %OBJ%\main.obj >nul
+link /nologo /out:bin\GemUnit.exe %OBJ%\unit.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+rem The test counterpart (customer host and equipment program roles) is separate C# code
+"%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /r:System.Web.Extensions.dll /target:exe /out:bin\GemTest.exe test\*.cs test\peer\*.cs || exit /b 1
+:done
+rmdir /s /q %OBJ%
+echo BUILD OK %ARCH% %VCToolsVersion%

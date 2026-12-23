@@ -1,4 +1,4 @@
-// SECS-II 메시지 본문(항목) 변환. 외부 라이브러리 없음.
+// 시험용 상대역: SECS-II 본문 변환. 본체(C++)와 따로 만든 것이라 서로 맞는지 비교할 수 있다. 외부 라이브러리 없음.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -42,13 +42,17 @@ namespace GemDriver
         public static Item U4(uint v) { return Num(Fmt.U4, v); }
         public static Item Num(Fmt t, object v) { return Make(t, v); }
 
+        /// <summary>W 항목(여러 나라 글자): 문자 코드 2바이트 + 글자</summary>
+        public static Item W(int code, string s) { return new Item(Fmt.W, s == "" ? new byte[0] : new[] { (byte)(code >> 8), (byte)code }.Concat(Enc(code).GetBytes(s)).ToArray()); }
+        static Encoding Enc(int code) { switch (code) { case 1: return Encoding.BigEndianUnicode; case 2: return new UTF8Encoding(false); case 3: return Encoding.ASCII; case 4: return Latin1; case 5: case 6: return Encoding.GetEncoding(874); case 8: return Encoding.GetEncoding(932); case 9: return Encoding.GetEncoding(20932); case 10: return Encoding.GetEncoding(949); case 11: case 12: return Encoding.GetEncoding(936); case 13: return Encoding.GetEncoding(950); default: throw new SecsFormatException("모르는 문자 코드 " + code); } }
+
         static int Width(Fmt t)
         {
             switch (t)
             {
                 case Fmt.I8: case Fmt.U8: case Fmt.F8: return 8;
                 case Fmt.I4: case Fmt.U4: case Fmt.F4: return 4;
-                case Fmt.I2: case Fmt.U2: case Fmt.W: return 2;
+                case Fmt.I2: case Fmt.U2: return 2;
                 default: return 1;
             }
         }
@@ -69,6 +73,7 @@ namespace GemDriver
                 foreach (char c in s) if (c > 255) throw new SecsFormatException("ASCII 항목에 넣을 수 없는 문자: " + c);
                 return new Item(t, Latin1.GetBytes(s));
             }
+            if (t == Fmt.W) return v is byte[] ? new Item(t, (byte[])v) : W(1, Convert.ToString(v));
             if (v is byte[] && (t == Fmt.B || t == Fmt.U1)) return new Item(t, (byte[])v);
             object[] vals = v == null ? new object[0] : (v is IEnumerable && !(v is string)) ? ((IEnumerable)v).Cast<object>().ToArray() : new[] { v };
             int w = Width(t);
@@ -89,7 +94,7 @@ namespace GemDriver
                         case Fmt.I2: b = BitConverter.GetBytes(Convert.ToInt16(x, c)); break;
                         case Fmt.I4: b = BitConverter.GetBytes(Convert.ToInt32(x, c)); break;
                         case Fmt.I8: b = BitConverter.GetBytes(Convert.ToInt64(x, c)); break;
-                        case Fmt.U2: case Fmt.W: b = BitConverter.GetBytes(Convert.ToUInt16(x, c)); break;
+                        case Fmt.U2: b = BitConverter.GetBytes(Convert.ToUInt16(x, c)); break;
                         case Fmt.U4: b = BitConverter.GetBytes(Convert.ToUInt32(x, c)); break;
                         case Fmt.U8: b = BitConverter.GetBytes(Convert.ToUInt64(x, c)); break;
                         case Fmt.F4: b = BitConverter.GetBytes(Convert.ToSingle(x, c)); break;
@@ -120,7 +125,7 @@ namespace GemDriver
         {
             get
             {
-                if (Type == Fmt.A || Type == Fmt.J) return Latin1.GetString(Raw);
+                if (Type == Fmt.A || Type == Fmt.J) return Latin1.GetString(Raw); if (Type == Fmt.W) return Raw.Length < 2 ? "" : Enc(Raw[0] << 8 | Raw[1]).GetString(Raw, 2, Raw.Length - 2);
                 if (Type == Fmt.L) throw new SecsFormatException("문자열이 아님");
                 return Count == 0 ? "" : Convert.ToString(Value(0), CultureInfo.InvariantCulture);
             }
@@ -142,7 +147,7 @@ namespace GemDriver
                 case Fmt.I2: return (int)BitConverter.ToInt16(b, 0);
                 case Fmt.I4: return BitConverter.ToInt32(b, 0);
                 case Fmt.I8: return BitConverter.ToInt64(b, 0);
-                case Fmt.U2: case Fmt.W: return (int)BitConverter.ToUInt16(b, 0);
+                case Fmt.U2: return (int)BitConverter.ToUInt16(b, 0);
                 case Fmt.U4: return (long)BitConverter.ToUInt32(b, 0);
                 case Fmt.U8: return BitConverter.ToUInt64(b, 0);
                 case Fmt.F4: return BitConverter.ToSingle(b, 0);
@@ -225,6 +230,7 @@ namespace GemDriver
             object v;
             if (Type == Fmt.L) v = Items.Select(x => x.ToJson()).ToArray();
             else if (Type == Fmt.A || Type == Fmt.J) v = Text;
+            else if (Type == Fmt.W) return new Dictionary<string, object> { { "t", "W" }, { "hex", string.Concat(Raw.Select(x => x.ToString("x2"))) } };
             else v = Enumerable.Range(0, Count).Select(Value).ToArray();
             return new Dictionary<string, object> { { "t", Type.ToString() }, { "v", v } };
         }
@@ -236,7 +242,8 @@ namespace GemDriver
             var d = o as IDictionary<string, object>; object t, v; Fmt f;
             if (d == null || !d.TryGetValue("t", out t) || !Enum.TryParse(Convert.ToString(t), out f) || !Enum.IsDefined(typeof(Fmt), f))
                 throw new SecsFormatException("항목은 {\"t\":형식,\"v\":값} 이어야 합니다");
-            d.TryGetValue("v", out v); return Make(f, v);
+            if (d.TryGetValue("hex", out v)) { string h = (string)v; return new Item(f, Enumerable.Range(0, h.Length / 2).Select(i => Convert.ToByte(h.Substring(i * 2, 2), 16)).ToArray()); }
+            object c; d.TryGetValue("v", out v); return f == Fmt.W && d.TryGetValue("code", out c) ? W(Convert.ToInt32(c), (string)v) : Make(f, v);
         }
 
         // ---- 로그용 글자 표시 ----

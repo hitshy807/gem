@@ -1,0 +1,119 @@
+#include "config.hpp"
+#include "gem300.hpp"
+
+#include <cstdio>
+
+namespace gem {
+
+// ---------------- 설정 ----------------
+namespace {
+void take(const Json& j, std::string& v) { v = j.text(); }
+void take(const Json& j, int& v) { int64 n = j.integer(); if (n < INT32_MIN || n > INT32_MAX) throw Error("값이 너무 큼: " + j.text()); v = (int)n; }
+void take(const Json& j, int64& v) { v = j.integer(); }
+void take(const Json& j, double& v) { v = j.real(); }
+void take(const Json& j, bool& v) { v = j.truth(); }
+void take(const Json& j, Json& v) { v = j; }
+void take(const Json& j, std::map<std::string, int64>& v) { for (const auto& m : j.members()) v[m.first] = m.second.integer(); }
+void take(const Json& j, VarDef& v); void take(const Json& j, EcDef& v); void take(const Json& j, EventDef& v); void take(const Json& j, AlarmDef& v); void take(const Json& j, CommandDef& v); void take(const Json& j, PortDef& v); void take(const Json& j, BufferDef& v); void take(const Json& j, Gem300Config& v);
+template<class T> void take(const Json& j, std::vector<T>& v) { v.clear(); for (const auto& x : j.items()) { T t; take(x, t); v.push_back(t); } }
+template<class T> void field(const Json& j, const char* name, T& v) { const Json* x = j.findAnyCase(name); if (x) try { take(*x, v); } catch (const Error& e) { throw Error(std::string(name) + ": " + e.what()); } } // 적지 않은 항목은 기본값
+#define F(name) field(j, #name, v.name)
+void take(const Json& j, VarDef& v) { F(id); F(name); F(type); F(unit); F(builtin); F(value); F(limitMin); F(limitMax); F(limitEvent); }
+void take(const Json& j, EcDef& v) { F(id); F(name); F(type); F(unit); F(builtin); F(min); F(max); F(value); }
+void take(const Json& j, EventDef& v) { F(id); F(name); F(builtin); }
+void take(const Json& j, AlarmDef& v) { F(id); F(text); F(category); F(setEvent); F(clearEvent); F(enabled); }
+void take(const Json& j, CommandDef& v) { F(name); F(parameters); }
+void take(const Json& j, PortDef& v) { F(id); F(inService); field(j, "auto", v.automatic); F(location); }
+void take(const Json& j, BufferDef& v) { F(id); F(type); F(capacity); }
+void take(const Json& j, Gem300Config& v) { F(enabled); F(varBase); F(eventBase); F(variableIds); F(eventIds); F(loadPorts); F(buffers); F(locations); F(eptModules); F(slots); F(maxProcessJobs); F(maxControlJobs); F(activeControlJobs); F(listOrder); F(needControlJob); F(confirmJobs); F(checkRecipe); F(acceptInLocal); }
+void take(const Json& j, Config& v)
+{
+    F(transport); F(mode); F(ip); F(port); F(deviceId); F(checkDeviceId); F(t3); F(t5); F(t6); F(t7); F(t8); F(linktest); F(commDelay); F(comPort); F(baud); F(t1Ms); F(t4); F(retry); F(t2); F(multiBlockInquire); F(model); F(softwareRevision); F(idFormat); F(initialControl); F(onlineMode); F(onlineCheck); F(clockFormat); F(setSystemClock);
+    F(apiPort); F(hostReplySeconds); F(recipeDir); F(recipeBodyFormat); F(allowHostRecipeDelete); F(recipeMaxBytes); F(spoolEnabled); F(spoolOverwrite); F(spoolMax); F(spoolMaxTransmit); F(gem300); F(logDir); F(dataDir); F(logDays); F(logMaxLines); F(passthrough); F(variables); F(constants); F(events); F(alarms); F(commands);
+}
+#undef F
+
+typedef std::vector<std::string> Errors;
+void duplicates(Errors& err, const std::string& what, const std::vector<int64>& ids) { std::map<int64, int> n; for (int64 i : ids) if (++n[i] == 2) err.push_back(what + " 번호 중복: " + str(i)); }
+void tryValue(Errors& err, const std::string& who, Fmt f, const Json& v) { try { Item::make(f, v); } catch (const Error& e) { err.push_back(who + " 값 오류: " + e.what()); } }
+bool among(const std::string& s, std::initializer_list<const char*> l) { for (auto x : l) if (s == x) return true; return false; }
+bool isNumeric(Fmt f) { return f != Fmt::L && f != Fmt::A && f != Fmt::B && f != Fmt::BL && f != Fmt::J && f != Fmt::W; }
+
+void check(Config& c)
+{
+    Errors err; std::vector<int64> ids; for (const auto& v : c.variables) ids.push_back(v.id); for (const auto& v : c.constants) ids.push_back(v.id); duplicates(err, "변수/상수", ids); ids.clear(); for (const auto& v : c.events) ids.push_back(v.id); duplicates(err, "이벤트", ids); std::set<int64> ev(ids.begin(), ids.end()); ids.clear(); for (const auto& v : c.alarms) ids.push_back(v.id); duplicates(err, "알람", ids);
+    if (!parseFmt(c.idFormat, c.idFmt)) err.push_back("idFormat 오류: " + c.idFormat); if (!parseFmt(c.recipeBodyFormat, c.recipeFmt)) err.push_back("recipeBodyFormat 오류: " + c.recipeBodyFormat);
+    for (auto& v : c.variables) { if (!parseFmt(v.type, v.fmt)) err.push_back("변수 " + str(v.id) + " 형식 오류: " + v.type); else if (v.value) tryValue(err, "변수 " + str(v.id), v.fmt, v.value); }
+    for (auto& v : c.constants) { if (!parseFmt(v.type, v.fmt)) err.push_back("상수 " + str(v.id) + " 형식 오류: " + v.type); else tryValue(err, "상수 " + str(v.id), v.fmt, v.value); }
+    // 값을 드라이버가 채우는 변수와, 드라이버가 스스로 내는 이벤트
+    for (const auto& v : c.variables) if (!v.builtin.empty() && !starts(v.builtin, "g300:") && !among(v.builtin, { "clock", "controlState", "previousControlState", "model", "softwareRevision", "eventsEnabled", "alarmsEnabled", "alarmsSet", "alarmId", "spoolCount", "spoolTotal", "spoolStart", "spoolFull", "recipeName", "recipeChange", "changedConstant", "limitVariable", "eventLimit", "transitionType" })) err.push_back("변수 " + str(v.id) + "의 builtin을 모름: " + v.builtin);
+    for (const auto& e : c.events) if (!e.builtin.empty() && !among(e.builtin, { "offline", "local", "remote", "recipeChanged", "constantChanged" })) err.push_back("이벤트 " + str(e.id) + "의 builtin을 모름: " + e.builtin);
+    if (!among(c.transport, { "hsms", "secs1" })) err.push_back("transport는 hsms 또는 secs1"); if (!among(c.mode, { "passive", "active" })) err.push_back("mode는 passive 또는 active"); if (c.deviceId < 0 || c.deviceId > 32767) err.push_back("deviceId는 0~32767");
+    for (const auto& a : c.alarms) for (int64 e : { a.setEvent, a.clearEvent }) if (e != 0 && !ev.count(e)) err.push_back("알람 " + str(a.id) + "의 이벤트 " + str(e) + " 없음");
+    for (const auto& v : c.variables) if (v.limitEvent != 0) { if (!ev.count(v.limitEvent)) err.push_back("변수 " + str(v.id) + "의 limitEvent " + str(v.limitEvent) + " 없음"); if (!isNumeric(v.fmt)) err.push_back("변수 " + str(v.id) + ": 숫자 변수만 한계값을 감시할 수 있음"); }
+    const Gem300Config& g = c.gem300;
+    if (g.enabled)
+    {
+        ids.clear(); for (const auto& p : g.loadPorts) ids.push_back(p.id); duplicates(err, "로드포트", ids); for (const auto& p : g.loadPorts) if (p.id < 1 || p.id > 255) err.push_back("로드포트 번호는 1~255: " + str(p.id));
+        for (const auto& k : g.variableIds) if (!g.vars.count(k.first)) err.push_back("gem300.variableIds에 모르는 이름: " + k.first); for (const auto& k : g.eventIds) if (!g.events.count(k.first)) err.push_back("gem300.eventIds에 모르는 이름: " + k.first);
+        if (g.slots < 1 || g.slots > 255) err.push_back("gem300.slots는 1~255"); if (g.listOrder < 1 || g.listOrder > 3) err.push_back("gem300.listOrder는 1~3"); if (g.activeControlJobs < 1) err.push_back("gem300.activeControlJobs는 1 이상"); if (g.eptModules.empty() || std::set<std::string>(g.eptModules.begin(), g.eptModules.end()).size() != g.eptModules.size()) err.push_back("gem300.eptModules가 비어 있거나 같은 이름이 두 번 있음");
+    }
+    if (!err.empty()) throw Error("설정 오류\r\n - " + join(err, "\r\n - "));
+}
+} // namespace
+
+std::shared_ptr<Config> Config::load(const std::string& path)
+{
+    auto c = std::make_shared<Config>(); take(Json::parse(readFile(path)), *c); std::string dir = folderOf(fullPath(path)); c->recipeDir = combine(dir, c->recipeDir); c->logDir = combine(dir, c->logDir); c->dataDir = combine(dir, c->dataDir); registerGem300(*c); check(*c); return c;
+}
+std::string Config::key() const { std::string s = transport == "secs1" ? comPort : ip + "_" + str(port); for (char& ch : s) if (ch == '\\' || ch == '.' || ch == ':') ch = '_'; return s; }
+
+// ---------------- 저장 상태 ----------------
+namespace {
+Json numbers(const std::vector<int64>& v) { return Json(v); }
+int64 keyOf(const std::string& s) { int64 n; if (!parseInt(s, n)) throw Error("번호가 아님: " + s); return n; }
+std::vector<int64> longs(const Json& j) { std::vector<int64> r; for (const auto& x : j.items()) r.push_back(x.integer()); return r; }
+}
+SavedState SavedState::load(const std::string& file, const std::function<void(const std::string&)>& log)
+{
+    for (const std::string& f : { file, file + ".bak" })
+        if (exists(f)) try
+            {
+                Json j = Json::parse(readFile(f)); j.members(); SavedState s; const Json* x;
+                if ((x = j.find("reports")) != 0) for (const auto& m : x->members()) s.reports[keyOf(m.first)] = longs(m.second); if ((x = j.find("links")) != 0) for (const auto& m : x->members()) s.links[keyOf(m.first)] = longs(m.second); if ((x = j.find("events")) != 0) s.events = longs(*x); if ((x = j.find("alarms")) != 0) s.alarms = longs(*x); if ((x = j.find("alarmsInitialized")) != 0) s.alarmsInitialized = x->truth();
+                if ((x = j.find("constants")) != 0) for (const auto& m : x->members()) s.constants[keyOf(m.first)] = unbase64(m.second.text()); if ((x = j.find("spool")) != 0) for (const auto& m : x->members()) for (int64 n : longs(m.second)) s.spool[(int)keyOf(m.first)].push_back((int)n); if (x) for (const auto& m : x->members()) s.spool[(int)keyOf(m.first)]; if ((x = j.find("spoolDefined")) != 0) s.spoolDefined = x->truth();
+                if ((x = j.find("limits")) != 0) for (const auto& m : x->members()) for (const auto& l : m.second.members()) { const auto& p = l.second.items(); if (p.size() == 2) s.limits[keyOf(m.first)][(int)keyOf(l.first)] = std::make_pair(p[0].real(), p[1].real()); }
+                if ((x = j.find("ports")) != 0) for (const auto& m : x->members()) { const auto& p = m.second.items(); if (p.size() == 2) s.ports[(int)keyOf(m.first)] = std::make_pair(p[0].truth(), p[1].truth()); } return s;
+            }
+            catch (const Error& e) { log("저장 상태 읽기 실패 " + f + ": " + e.what()); }
+    return SavedState();
+}
+void SavedState::save(const std::string& file) const
+{
+    Json r = Json::object(), l = r, c = r, s = r, m = r, p = r; for (const auto& x : reports) r.set(str(x.first), numbers(x.second)); for (const auto& x : links) l.set(str(x.first), numbers(x.second)); for (const auto& x : constants) c.set(str(x.first), base64(x.second)); for (const auto& x : spool) s.set(str(x.first), Json(x.second));
+    for (const auto& x : limits) { Json v = Json::object(); for (const auto& y : x.second) v.set(str(y.first), Json(std::vector<Json>{ y.second.first, y.second.second })); m.set(str(x.first), v); } for (const auto& x : ports) p.set(str(x.first), Json(std::vector<Json>{ x.second.first, x.second.second }));
+    writeFile(file, Json::object({ { "reports", r }, { "links", l }, { "events", numbers(events) }, { "alarms", numbers(alarms) }, { "alarmsInitialized", alarmsInitialized }, { "constants", c }, { "spool", s }, { "spoolDefined", spoolDefined }, { "limits", m }, { "ports", p } }).dump(), file + ".bak");
+}
+
+// ---------------- 로그 ----------------
+FileLog::FileLog(const std::string& d, int n, bool e) : dir(d), days(n), echo(e) { makeFolders(dir); th = std::thread([this] { loop(); }); }
+void FileLog::write(const std::string& s) { if (!q.put(formatTime(localTicks(), "HH:mm:ss.fff ") + s)) lost++; }
+void FileLog::stop() { q.close(); if (th.joinable()) th.join(); }
+void FileLog::loop()
+{
+    std::string day, s; HANDLE h = INVALID_HANDLE_VALUE; std::string buf;
+    while (q.take(s))
+    {
+        const std::string d = formatTime(localTicks(), "yyyyMMdd"); if (d != day || h == INVALID_HANDLE_VALUE) { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); h = CreateFileW(wide(combine(dir, "GEM_" + d + ".log")).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0); if (day != d) clean(); day = d; }
+        const int64 n = lost.exchange(0); if (n > 0) buf += "(로그 " + str(n) + "건 유실)\r\n"; buf += s + "\r\n";
+        if (echo) { std::string e = s; if (e.size() > 300) { std::size_t k = 300; while (k > 0 && ((byte)e[k] & 0xC0) == 0x80) k--; e = e.substr(0, k) + " ..."; } std::fputs((e + "\n").c_str(), stdout); std::fflush(stdout); }
+        if (q.size() > 0 && buf.size() < 65536) continue; DWORD k = 0; if (h == INVALID_HANDLE_VALUE || !WriteFile(h, buf.data(), (DWORD)buf.size(), &k, 0)) { if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); h = INVALID_HANDLE_VALUE; } Sleep(200); if (buf.size() < 4000000) continue; } buf.clear(); // 디스크 문제로 통신을 멈추지 않는다. 쌓아 두었다가 다시 쓴다
+    }
+    if (h != INVALID_HANDLE_VALUE) { DWORD k; WriteFile(h, buf.data(), (DWORD)buf.size(), &k, 0); CloseHandle(h); }
+}
+void FileLog::clean()
+{
+    const std::string oldest = formatTime(localTicks() - (int64)days * 864000000000LL, "yyyyMMdd"); for (const auto& f : listFiles(dir, "GEM_????????.log")) if (f.size() == 16 && f.substr(4, 8).find_first_not_of("0123456789") == std::string::npos && f.substr(4, 8) < oldest) removeFile(combine(dir, f));
+}
+
+} // namespace gem
