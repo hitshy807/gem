@@ -1,0 +1,46 @@
+PASS GemDriver.exe 시작 
+INFO 예제: bin\x86\sample_c.exe
+PASS 접속·통신 확립 
+PASS S1F3 상태 조회 
+PASS S2F35/S2F33 초기화 
+PASS S2F33 보고 정의 
+PASS S2F35 연결 
+PASS S2F37 켜기 
+PASS 예제: 알람 발생·해제 도착 [{'ALCD': 129, 'ALID': 10101, 'ALTX': 'SAMPLE ALARM'}, {'ALCD': 1, 'ALID': 10101, 'ALTX': 'SAMPLE ALARM'}]
+PASS 예제: 맵 올리기 도착 
+PASS 원격 명령 → 예제가 수락 {'HCACK': 0, 'PARAMS': []}
+PASS 예제가 보낸 이벤트 [{'DATAID': 1, 'CEID': 1000, 'RPT': [{'RPTID': 1000, 'V': ['LOT-77', 'STRIP-001']}]}]
+PASS S7F3 레시피 
+PASS S7F19 목록 
+PASS S7F5 내용 {'PPID': 'RCP_A', 'PPBODY': b'\x00\x01\x02'}
+PASS S2F17 시계 
+PASS S5F5 알람 목록 
+PASS Linktest 5초 유지 
+PASS 끊었다가 재접속 
+PASS 재접속 뒤 조회 
+== client_c: 42 pass, 0 fail
+PASS C 집중 시험 
+PASS GemDriver.exe 강제 종료 후 재시작 
+PASS 예제가 스스로 다시 붙어 명령 수락 
+PASS 재시작 뒤 보고 설정 유지, 이벤트 도착 [{'DATAID': 1, 'CEID': 1000, 'RPT': [{'RPTID': 1000, 'V': ['LOT-88', '']}]}]
+PASS S10F3 → 예제가 받고 정상 종료 0
+connected
+hello
+link
+communicating
+control
+map upload: 0
+command: START = LOT-77
+recipe: RCP_A
+link
+link
+link
+communicating
+disconnected
+connected
+hello
+command: START = LOT-88
+message: QUIT
+
+== interop: 24 통과, 0 실패
+exit 0

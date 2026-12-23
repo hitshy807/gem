@@ -1,0 +1,150 @@
+# GemDriver — 장비용 SECS/GEM · GEM300 통신 프로그램
+
+장비를 고객사 서버(MES)에 연결하는 프로그램입니다. 상용 드라이버를 사지 않고 직접 만든 시험 버전입니다.
+
+> **실제 장비와 고객사 서버에는 아직 연결해 보지 않았습니다.** SEMI 표준 원문도 보지 못하고 만들었습니다. 현장에 쓰기 전에 표준 원문, 고객사 사양서와 대조하고 고객사 확인을 받아야 합니다.
+
+```
+고객사 서버  ←(이더넷 HSMS 또는 직렬 SECS-I)→  GemDriver.exe  ←(같은 PC 안, 포트 5100)→  장비 제어 프로그램
+```
+
+장비 제어 프로그램과 분리된 실행 파일이라 C, C++, C# 어디서든 쓸 수 있습니다. 프로그램 하나를 설정으로 나눠 씁니다.
+
+| 용도 | 설정 파일 |
+|---|---|
+| 기본 GEM | `config\gem_config.json` |
+| GEM300 (300mm 웨이퍼 장비) | `config\gem_config_gem300.json` (`gem300.enabled`가 `true`) |
+
+## 빌드와 실행
+
+1. `build.cmd`를 실행하면 `bin\GemDriver.exe`가 생깁니다. Visual Studio가 없으면 Windows에 들어 있는 컴파일러로 빌드합니다. .NET Framework 4.5 이상이 필요합니다.
+2. 설정 파일에 포트, 장비 번호(`deviceId`), 변수·이벤트·알람·명령 번호를 고객사 사양서대로 적습니다.
+3. `bin\GemDriver.exe --check 설정파일`로 설정 오류를 확인합니다. `--list 설정파일`은 전체 번호표를 쉼표로 나눈 표로 보여 줍니다.
+4. `start.cmd 설정파일`로 실행합니다. 로그는 설정 파일 옆 `log` 폴더에 날짜별로 남습니다.
+
+## 장비 프로그램 연결
+
+| 언어 | 프로젝트에 넣을 파일 | 기본 예제 | GEM300 예제 |
+|---|---|---|---|
+| C | `client_c\gem_client.h`, `gem_client.c` | `sample.c` | `sample_gem300.c` |
+| C++ (MFC 가능) | `client_cpp\GemClient.h` | `sample.cpp` | `sample_gem300.cpp` |
+| C# | `client_cs\GemClient.cs` (`System.Web.Extensions` 참조 추가) | `Sample.cs` | `SampleGem300.cs` |
+
+- 32비트, 64비트 모두 됩니다. 예제 빌드는 `build_samples.cmd x64` 또는 `x86`이고, C와 C++는 Visual Studio가 필요합니다.
+- `GemDriver.exe`가 꺼졌다 켜져도 자동으로 다시 붙습니다. 끊긴 동안 부른 함수는 오류를 돌려주므로 반환값을 확인하세요.
+- **다시 연결되면(`hello` 알림) 변수 값과 놓여 있는 캐리어를 다시 알려 주세요.** `GemDriver.exe`가 재시작되면 변수 값, 알람 상태, 캐리어와 잡 목록이 비워집니다. 서버가 정한 보고 설정은 남습니다.
+- C와 C++의 알림은 별도 스레드에서 옵니다. 화면을 바꿀 때는 `PostMessage`로 넘기세요. C#은 화면 스레드에서 `Start`를 부르면 화면 스레드로 옵니다.
+
+그 밖의 언어는 127.0.0.1:5100에 접속해 한 줄에 JSON 하나씩 주고받으면 됩니다.
+
+```
+{"id":1,"cmd":"set","values":{"1101":"STRIP-1"}}                 변수 값 바꾸기
+{"id":2,"cmd":"event","ceid":1000,"values":{"1001":"LOT-1"}}     이벤트 보고 (result=false면 서버가 켜지 않은 이벤트)
+{"id":3,"cmd":"alarm","alid":10101,"on":true}                    알람 발생/해제
+{"id":4,"cmd":"reply","token":7,"code":0}                        서버 명령에 답 (0 수락, 2 지금 불가)
+{"id":5,"cmd":"send","s":1,"f":1,"body":null}                    직접 메시지 보내기
+{"id":6,"cmd":"constant","ecid":5001,"value":60}                 장비 화면에서 설정값을 바꿨을 때
+status, get, online, offline, remote, local, terminal
+recipes, recipeUpload, recipeRequest, recipeSave, recipeChanged  레시피
+lotInfo, mapDownload, mapUpload                                  스트립 정보·맵 (S14F1/F3, 형식은 고객사마다 다름)
+```
+
+서버가 시킨 일은 `{"evt":"command","token":7,"name":"START","params":[..]}`처럼 옵니다. 20초 안에 `reply`하지 않으면 거절로 처리됩니다.
+
+## GEM300
+
+장비 프로그램은 **실제로 일어난 일만** 알려 줍니다. 상태 관리, 서버 응답, 이벤트 보고는 `GemDriver.exe`가 합니다. 캐리어 하나를 처리하는 순서는 이렇습니다.
+
+| 순서 | 장비 프로그램이 보내는 것 | GemDriver가 알려 주는 것 |
+|---|---|---|
+| 캐리어 도착 | `carrierPlaced` `{port:1}` → `carrierId` `{port:1, carrier:"CAR1"}` | `carrier` / `idOk` (번호 확인됨) |
+| 슬롯 읽기 | `slotMap` `{port:1, map:"33133"}` | `carrier` / `slotMapOk` |
+| 서버가 잡 생성 | `reply` (0 수락, 그 밖은 거절. `text`에 이유) | `processJobCreate`, `controlJobCreate` |
+| 준비 | `pjState` `{job:"PJ1", state:"setupDone"}` | `job` / `setup` → `job` / `start` |
+| 기판 처리 | `substMove` `{at:"CAR1.01", location:"STAGE"}`, `substProcess` `{at:"STAGE", state:"Processed"}` | |
+| 끝 | `pjState` `{job:"PJ1", state:"complete"}` | `job` / `completed` (컨트롤 잡) |
+| 반출 | `carrierAccess` `{port:1, state:"CarrierComplete"}` → `readyToUnload` → `carrierRemoved` | `port` |
+
+- 칸 이름은 `캐리어.두자리번호`(예: `CAR1.01`)입니다. 슬롯 상태는 0 모름, 1 없음, 2 뭔가 있음, 3 정상, 4 겹침, 5 비스듬함입니다.
+- 서버가 시키는 멈춤·재개·정지·중단은 `job` 알림의 `pause`, `resume`, `stop`, `abort`로 옵니다. 실제로 멈추거나 끝난 뒤 `pjState`로 `paused`, `stopped`, `aborted`를 보내세요.
+- 서버가 캐리어를 취소하면 `carrier` / `cancel`이 옵니다. 처리하지 말고 내려놓으면 됩니다.
+
+나머지 명령입니다. 작업자가 화면에서 직접 할 때도 같은 명령을 씁니다.
+
+| 대상 | 명령 |
+|---|---|
+| 로드포트 | `carrierComing{port,on}` `readyToLoad{port}` `portService{port,on}` `portAccess{port,auto}` `portReserve{port,on}` |
+| 캐리어 | `carrierAction{action,carrier,port}` (ProceedWithCarrier, CancelCarrier 등), `carrierMoved{carrier,location}` (내부 보관 칸) |
+| 잡 | `pjCreate{job,recipe,materials}` `pjCommand{job,command}` `cjCreate{job,jobs}` `cjCommand{job,command}` |
+| 기판 | `substId{at,read}` `substConfirm{at,ok,newId}` `substCreate{substrate,location,type,usage}` `substRemove{at}` `substAtSource{at}`. `substProcess`에 `quality`(0~255)를 붙이면 품질 구분도 보고 |
+| 가동 상태 | `ept{state,task}` (Idle, Busy, Blocked) |
+| 전체 조회 | `gem300` |
+
+`carrierTagRead`, `carrierTagWrite`(캐리어 꼬리표), `recipeVerify`(레시피 검사), `substrateUpdate`(서버가 기판 정보를 고치려 함)도 `reply`로 답해야 하는 물음입니다.
+
+| `gem300` 설정 | 뜻 |
+|---|---|
+| `loadPorts`, `locations`, `buffers`, `slots` | 로드포트, 장비 안에서 기판이 머무는 자리, 캐리어 보관 칸, 캐리어 칸 수 |
+| `varBase`, `eventBase` | 변수·이벤트 번호의 시작. 번호는 우리가 임의로 정한 것 |
+| `variableIds`, `eventIds` | 고객사 사양서 번호로 바꾸기. 예: `{ "CarrierID": 5006 }` |
+| `needControlJob`, `activeControlJobs` | 컨트롤 잡이 꼭 있어야 하는지, 동시에 몇 개를 진행할지 |
+| `listOrder` | 잡의 실행 순서(`ProcessOrderMgmt`)에서 "적힌 순서대로"를 뜻하는 번호. 기본 3 |
+| `confirmJobs`, `checkRecipe` | 잡을 받기 전에 장비 프로그램에 물어볼지, 레시피가 없으면 거절할지 |
+| `acceptInLocal` | Local 상태에서도 서버의 작업 요청을 받을지 |
+
+## 꼭 알아둘 설정
+
+| 설정 | 뜻 |
+|---|---|
+| `transport`, `comPort` | `hsms`(이더넷) 또는 `secs1`(직렬). 직렬은 `comPort`에 `COM1`이나, 직렬-이더넷 변환기 주소 `tcp:주소:포트` |
+| `onlineCheck` | 온라인 전환 때 서버를 확인(S1F1)할지 |
+| `spoolEnabled` | 끊긴 동안의 보고를 저장했다가 재전송. **서버가 S6F23을 지원할 때만 켤 것.** 지원하지 않으면 재접속 뒤 보고가 계속 쌓이기만 합니다 |
+| `allowHostRecipeDelete` | 서버가 레시피 삭제(S7F17)를 시키면 지우지 않고 `recipe\_deleted`로 옮김 |
+| `setSystemClock` | 서버 시각으로 Windows 시계를 바꿀지. 기본은 프로그램 안의 시각만 맞춤 |
+| 변수와 이벤트의 `builtin` | 드라이버가 값을 채우는 변수(시계, 제어 상태, 켠 이벤트, 저장 개수 등)와 스스로 내는 이벤트. 이름은 기본 설정 파일에 모두 들어 있음 |
+| 변수의 `limitMin`, `limitMax`, `limitEvent` | 서버가 한계값 감시(S2F45)를 걸 수 있는 변수와, 넘었을 때 보낼 이벤트 |
+| `passthrough` | 장비 프로그램이 직접 답할 메시지. 예: `["S7F19"]` |
+
+## 지원 범위
+
+| 구분 | 서버가 보낼 수 있는 메시지 |
+|---|---|
+| 기본 | S1F1/3/11/13/15/17/21/23, S2F13/15/17/23/25/29/31/33/35/37/39/41/43/45/47/49, S5F3/5/7, S6F15/19/23, S7F1/3/5/17/19/23/25, S10F3/5 |
+| GEM300 | S3F15/17/19/25/27/29/31, S14F1/9/19, S16F1/5/11/15/17/19/21/23/25/27 |
+
+S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취소(`CancelSubstrate`), 기판 정보 고치기(`UpdateSubstrateObject`)입니다.
+
+장비가 보내는 것은 S1F1/13, S5F1, S6F1/11, S7F1/3/5/23/25/27, S9, S10F1, S14F1/3입니다.
+
+**없는 것:** 여러 서버 동시 접속, 기판 여러 장을 한꺼번에 처리하는 배치 장비용 항목, S16F7/F9 잡 알림(이벤트 S6F11로 대신함), E84 반송 신호 제어
+
+**고객사 사양서로 확인할 것**
+
+- GEM300의 `ProcessOrderMgmt` 번호. 3은 적힌 순서대로, 1과 2는 먼저 도착한 순서대로 처리합니다. 고객사가 "적힌 순서"를 2로 쓰면 `listOrder`를 2로 바꾸세요.
+- S14F20, S3F32의 세부 구조. 표준 원문이 없어 공개 자료를 보고 정했습니다.
+- 온라인이 되기 전에 생긴 이벤트는 서버에 가지 않습니다. 서버가 접속 뒤 S1F3이나 S14F1로 현재 상태를 조회하는지 확인하세요.
+
+## 시험
+
+`test\run_all.cmd`가 이 폴더만으로 되는 시험을 모두 돌립니다(약 2분). 결과 원본은 `test\results_20261223`에 있습니다.
+
+| 시험 (`bin\GemTest.exe 이름`) | 내용 | 통과 |
+|---|---|---|
+| `codec` | 메시지 변환 | 8 |
+| `hsms`, `gem`, `spool` | 이더넷 통신, 기본 기능, 끊긴 동안의 보고 | 18, 69, 15 |
+| `more` | 한계값 감시, 항목형 레시피 등 | 66 |
+| `serial`, `serialnoise` | 직렬 통신, 잡음이 섞인 선로 | 27, 6 |
+| `gem300` | GEM300 절차 | 186 |
+| `gem300rand` | 무작위 요청을 쏟아부어 잘못된 상태 변화를 찾음 | 16 |
+| `soak` | 연속 운전 40초. `test\run_soak.cmd 72`는 72시간 | 6 |
+| `codeclog`, `replay` | 실제 통신 로그 재생. 로그, 그 설정, 재생 결과는 고객사 정보라 저장소에 없음 | 1, 19 |
+
+따로 만들어진 공개 라이브러리 secsgem(`pip install secsgem==0.3.0`)을 서버 역할로 두고 예제까지 이어서 하는 시험도 있습니다.
+
+```
+python test\interop_secsgem.py bin\x64\sample_cpp.exe              기본 GEM. 24개 × 언어 3 × 32/64비트
+python test\interop_gem300.py  bin\x64\sample_gem300_cpp.exe       GEM300. 50개 × 언어 3 × 32/64비트 × 이더넷/직렬
+python test\interop_gem300.py  bin\x64\sample_gem300_cpp.exe secs1 직렬 통신 규약(TCP 위에서)
+```
+
+실제 COM 포트로는 시험하지 못했습니다.

@@ -1,0 +1,66 @@
+{
+  "transport": "hsms",
+  "mode": "passive",
+  "ip": "0.0.0.0",
+  "port": 5000,
+  "deviceId": 1,
+  "model": "MODEL",
+  "softwareRevision": "1.0",
+  "onlineCheck": true,
+  "apiPort": 5100,
+  "gem300": {
+    "enabled": true,
+    "loadPorts": [
+      { "id": 1 },
+      { "id": 2 }
+    ],
+    "locations": [ "ALIGNER", "STAGE" ],
+    "eptModules": [ "EQ" ],
+    "slots": 25,
+    "varBase": 30000,
+    "eventBase": 30000
+  },
+  "variables": [
+    { "id": 1, "name": "Clock", "type": "A", "builtin": "clock" },
+    { "id": 2, "name": "EventsEnabled", "type": "L", "builtin": "eventsEnabled" },
+    { "id": 3, "name": "AlarmsEnabled", "type": "L", "builtin": "alarmsEnabled" },
+    { "id": 4, "name": "ControlState", "type": "U1", "builtin": "controlState" },
+    { "id": 5, "name": "AlarmsSet", "type": "L", "builtin": "alarmsSet" },
+    { "id": 6, "name": "ProcessState", "type": "U1", "value": 0 },
+    { "id": 7, "name": "PreviousProcessState", "type": "U1", "value": 0 },
+    { "id": 8, "name": "PreviousControlState", "type": "U1", "builtin": "previousControlState" },
+    { "id": 14, "name": "MDLN", "type": "A", "builtin": "model" },
+    { "id": 15, "name": "SOFTREV", "type": "A", "builtin": "softwareRevision" },
+    { "id": 20, "name": "SpoolCountActual", "type": "U4", "builtin": "spoolCount" },
+    { "id": 21, "name": "SpoolCountTotal", "type": "U4", "builtin": "spoolTotal" },
+    { "id": 22, "name": "SpoolStartTime", "type": "A", "builtin": "spoolStart" },
+    { "id": 23, "name": "SpoolFullTime", "type": "A", "builtin": "spoolFull" },
+    { "id": 24, "name": "AlarmID", "type": "U4", "builtin": "alarmId" },
+    { "id": 30, "name": "ChangedRecipe", "type": "A", "builtin": "recipeName" },
+    { "id": 31, "name": "RecipeChangeType", "type": "U1", "builtin": "recipeChange" },
+    { "id": 32, "name": "ChangedConstant", "type": "U4", "builtin": "changedConstant" },
+    { "id": 33, "name": "LimitVariable", "type": "U4", "builtin": "limitVariable" },
+    { "id": 34, "name": "EventLimit", "type": "U1", "builtin": "eventLimit" },
+    { "id": 35, "name": "TransitionType", "type": "U1", "builtin": "transitionType" },
+    { "id": 100, "name": "StageTemperature", "type": "F4", "unit": "degC", "value": 23.0, "limitMin": 0, "limitMax": 100, "limitEvent": 13 }
+  ],
+  "constants": [
+    { "id": 5001, "name": "SampleTimeout", "type": "U2", "min": 1, "max": 600, "value": 30, "unit": "sec" }
+  ],
+  "events": [
+    { "id": 1, "name": "Offline", "builtin": "offline" },
+    { "id": 2, "name": "Local", "builtin": "local" },
+    { "id": 3, "name": "Remote", "builtin": "remote" },
+    { "id": 11, "name": "RecipeChanged", "builtin": "recipeChanged" },
+    { "id": 12, "name": "ConstantChanged", "builtin": "constantChanged" },
+    { "id": 13, "name": "TemperatureLimit" },
+    { "id": 9001, "name": "AlarmSet" }
+  ],
+  "alarms": [
+    { "id": 10101, "text": "SAMPLE ALARM", "category": 1, "enabled": true, "setEvent": 9001 }
+  ],
+  "commands": [
+    { "name": "START", "parameters": [ "LOTID" ] },
+    { "name": "STOP", "parameters": [] }
+  ]
+}

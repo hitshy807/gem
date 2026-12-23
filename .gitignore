@@ -1,0 +1,18 @@
+# 만들어지는 파일
+bin/
+log/
+data/
+recipe/
+__pycache__/
+*.pyc
+*.obj
+*.pdb
+
+# 실제 장비 로그와 거기서 뽑은 설정(고객사 정보). 저장소에 올리지 않는다
+config/gem_config_from_log.json
+config/log/
+config/data/
+config/recipe/
+# 실제 로그를 재생한 결과
+test/results_*/replay.txt
+test/results_*/codeclog.txt
