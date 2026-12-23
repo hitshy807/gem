@@ -1,4 +1,4 @@
-// HSMS-SS (이더넷 SECS 통신). 장비(수신 대기)와 서버(먼저 접속) 양쪽 모두 가능.
+// 시험용 상대역: HSMS-SS (이더넷 SECS 통신). 장비(수신 대기)와 서버(먼저 접속) 양쪽 모두 가능.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

@@ -1,5 +1,5 @@
 // 자체 시험. bin\GemDriver.exe(C++)를 띄워 놓고 고객사 서버와 장비 프로그램 역할을 한다. 서버 역할의 통신 코드(test\peer)는 C#으로 따로 만든 것이라, 양쪽이 같은 실수를 해서 통과하는 일을 줄인다.
-// 사용: GemTest.exe codec|hsms|gem|spool|more|serial|serialnoise [초] [빈도] [single|multi]|gem300|gem300rand [초]|soak [초]|replay <로그> [설정]|codeclog <로그>
+// 사용: GemTest.exe codec|hsms|gem|spool|more|serial|serialnoise [초] [빈도] [single|multi]|gem300|gem300rand [초] [번호]|fuzz [초] [번호]|soak [초]|replay <로그> [설정]|codeclog <로그>
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

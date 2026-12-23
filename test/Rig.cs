@@ -53,15 +53,17 @@ static partial class T
             var d = (IDictionary<string, object>)Json.Parse(raw); foreach (var kv in Fields(C)) if (Json.Text(kv.Value) != Json.Text(before[kv.Key])) d[kv.Key] = kv.Value; File.WriteAllText(path, Json.Text(d), new UTF8Encoding(false));
             if (C.gem300.enabled) { string l; if (Run(out l, "--list", path) != 0) throw new Exception(l); foreach (var a in l.Split('\n').Select(x => x.Split(',')).Where(x => x.Length >= 5)) { long id; if (!long.TryParse(a[1], out id)) continue; if (a[0] == "변수" && C.variables.All(v => v.id != id)) C.variables.Add(new VarDef { id = id, name = a[2], type = a[3], builtin = StatusVars.Contains(a[2]) ? "g300:" + a[2] : "" }); if (a[0] == "이벤트" && C.events.All(v => v.id != id)) C.events.Add(new EventDef { id = id, name = a[2] }); } }
             P = new Process { StartInfo = Info(path) }; var ready = new ManualResetEvent(false); Match m = null; DataReceivedEventHandler read = (s, e) => { if (e.Data == null) { ready.Set(); return; } lock (output) if (output.Count < 200) output.Add(e.Data); if (m == null || !m.Success) { m = Regex.Match(e.Data, @"시작: 서버용 (?:포트 (\d+) |직렬 ).*장비 프로그램용 포트 (\d+)"); if (m.Success) ready.Set(); } };
-            P.OutputDataReceived += read; P.ErrorDataReceived += read; P.Start(); Job.Add(P); P.BeginOutputReadLine(); P.BeginErrorReadLine(); if (!ready.WaitOne(15000) || m == null || !m.Success) { try { P.Kill(); } catch (InvalidOperationException) { } lock (output) throw new Exception("드라이버가 시작되지 않음: " + string.Join(" / ", output)); }
+            P.OutputDataReceived += read; P.ErrorDataReceived += read; P.Start(); Job.Add(P); P.BeginOutputReadLine(); P.BeginErrorReadLine(); if (!ready.WaitOne(15000) || m == null || !m.Success) { End(P); lock (output) throw new Exception("드라이버가 시작되지 않음(코드 " + P.ExitCode + "): " + string.Join(" / ", output)); }
             G = new Drv(this) { Port = m.Groups[1].Success ? int.Parse(m.Groups[1].Value) : 0 }; W.Port = int.Parse(m.Groups[2].Value); key = C.transport == "secs1" ? C.comPort : C.port == 0 ? "pid_" + P.Id : C.ip + "_" + C.port; Api = new Api(W.Port);
         }
+        /// <summary>끝나는 중인 프로세스에 Kill을 하면 "액세스 거부"가 난다. 그 오류가 진짜 이유를 가리지 않게 하고 끝날 때까지 기다린다.</summary>
+        static void End(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } if (!p.WaitForExit(5000)) throw new Exception("드라이버를 끝낼 수 없음"); }
         static IDictionary<string, object> Fields(GemConfig c) { return (IDictionary<string, object>)Json.Parse(Json.Text(c)); }
         /// <summary>밖에서 끝내라고 알리고(--stop과 같은 방법) 제대로 끝나는지 본다.</summary>
         public void Stop()
         {
             if (P == null) return; var p = P; P = null; Api.Dispose(); string why = null; try { using (var e = EventWaitHandle.OpenExisting(@"Local\GemDriver_stop_" + Regex.Replace(key, @"[\\.:]", "_"))) e.Set(); } catch (WaitHandleCannotBeOpenedException) { why = p.HasExited ? "시험 도중에 끝남, 코드 " + p.ExitCode : "끝내는 신호가 없음"; }
-            if (!p.WaitForExit(8000)) { p.Kill(); why = why ?? "8초 안에 끝나지 않음"; } else if (p.ExitCode != 0) why = "코드 " + p.ExitCode; p.Dispose(); if (why != null) lock (output) Ck("드라이버가 정상 종료", false, why + " / " + string.Join(" / ", output.Skip(Math.Max(0, output.Count - 5))));
+            if (!p.WaitForExit(8000)) { End(p); why = why ?? "8초 안에 끝나지 않음"; } else if (p.ExitCode != 0) why = "코드 " + p.ExitCode; p.Dispose(); if (why != null) lock (output) Ck("드라이버가 정상 종료", false, why + " / " + string.Join(" / ", output.Skip(Math.Max(0, output.Count - 5))));
         }
         public void Dispose() { Stop(); if (Environment.GetEnvironmentVariable("GEMTEST_KEEP") != null) { Console.WriteLine("INFO 폴더를 남겨 둠: " + Dir); return; } for (int i = 0; i < 10; i++) try { Directory.Delete(Dir, true); break; } catch (IOException) { Thread.Sleep(50); } catch (UnauthorizedAccessException) { Thread.Sleep(50); } }
     }

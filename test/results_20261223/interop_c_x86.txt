@@ -26,6 +26,9 @@ PASS 재시작 뒤 보고 설정 유지, 이벤트 도착 [{'DATAID': 1, 'CEID':
 PASS S10F3 → 예제가 받고 정상 종료 0
 connected
 hello
+link
+communicating
+control
 map upload: 0
 command: START = LOT-77
 recipe: RCP_A

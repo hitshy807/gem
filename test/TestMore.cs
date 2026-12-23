@@ -165,10 +165,10 @@ static partial class T
             r.Api.Raw("{\"id\":901,\"cmd\":\"send\",\"s\":1,\"f\":1}\n"); while (w.Get(700) == 5) { }
             Ck("실패하면 통신 확립부터 다시", Until(() => { b = w.Take(400); return b != null && b[2] == 0x81 && b[3] == 13; }, 6000));
         }
-        using (var w = new Wire()) using (var c = new SecsIConnection(new SecsISettings { Port = w.Port, DeviceId = 1, T2 = 300, Retry = 2 }))
+        using (var w = new Wire()) using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = w.Port; c.t2 = 0.3; c.retry = 2; c.onlineCheck = false; }))
         {
-            c.Start(); w.Accept(); Until(() => c.State == LinkState.Selected); string why = null; var t = Stopwatch.StartNew(); long took = 0; var th = new Thread(() => { try { c.Request(1, 1, null); } catch (SecsRequestException e) { why = e.Kind.ToString(); took = t.ElapsedMilliseconds; } }); th.Start(); int tries = 0; while (w.Get(600) == 5) tries++; th.Join(3000);
-            Ck("T2: 답이 없으면 정한 횟수만 다시 시도하고 실패로 알림", tries == 3 && why == "Disconnected" && took > 800 && took < 1500, tries + "번, " + took + "ms, " + why);
+            w.Accept(); var b = w.Take(); w.Give(Wire.Block(1, 14, false, (uint)(b[6] << 24 | b[7] << 16 | b[8] << 8 | b[9]), Item.Encode(Item.L(Item.B(0), Item.L())))); Until(() => r.G.Online); IDictionary<string, object> a = null; long took = 0; var t = Stopwatch.StartNew(); var th = new Thread(() => { a = r.Api.Call("send", new { s = 1, f = 1 }); took = t.ElapsedMilliseconds; }); th.Start(); var at = new List<long>(); while (th.IsAlive && t.ElapsedMilliseconds < 5000) if (w.Get(50) == 5) at.Add(t.ElapsedMilliseconds); th.Join(3000);
+            int tries = at.Count(x => x - at[0] < 850); object kind = null; if (a != null) a.TryGetValue("kind", out kind); Ck("T2: 답이 없으면 정한 횟수만 다시 시도하고 실패로 알림", tries == 3 && (string)kind == "Disconnected" && took > 800 && took < 1500, tries + "번, " + took + "ms, " + kind); // 실패한 뒤에 오는 것은 새로 보내는 S1F13
         }
         // 두 프로그램을 케이블로 연결
         using (var cb = new Cable()) using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = cb.Port(0); c.t2 = 0.5; c.t1Ms = 200; c.t3 = 4; c.spoolEnabled = true; })) using (var h = new Host(new SecsIConnection(new SecsISettings { Port = cb.Port(1), Equipment = false, DeviceId = 1, T1 = 200, T2 = 500, T3 = 6000 }), false))
@@ -181,7 +181,7 @@ static partial class T
             // 케이블을 뽑았다 꽂기
             cb.Cut(); Until(() => !r.G.Communicating); for (int i = 0; i < 20; i++) r.Api.Ok("event", new { ceid = 1000, values = D(1001, "S" + i) }); Ck("케이블을 뽑았다 꽂으면 스스로 다시 연결", Until(() => r.G.Communicating, 12000)); Ck("끊긴 동안의 보고 20건은 저장됨", Convert.ToInt32(r.G.Status()["spooled"]) == 20); got.Clear(); h.Q(6, 23, Item.U1(0)); while (got.Count < 20 && (mm = h.Wait(6, 11)) != null) if (mm.Body[1].Int() == 1000) got.Add(mm.Body[2][0][1][0].Text); Ck("재전송으로 모두 받음", got.SequenceEqual(Enumerable.Range(0, 20).Select(i => "S" + i)), got.Count);
         }
-        using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = "COM250"; })) { Thread.Sleep(300); Ck("없는 포트면 멈추지 않고 계속 다시 시도", r.G.Status()["link"].ToString() == "NotConnected" && r.Api.Ok("status") != null); }
+        using (var r = new Rig(c => { c.transport = "secs1"; c.comPort = "COM" + (1000 + Process.GetCurrentProcess().Id); })) { Thread.Sleep(300); Ck("없는 포트면 멈추지 않고 계속 다시 시도", r.G.Status()["link"].ToString() == "NotConnected" && r.Api.Ok("status") != null); }
     }
     // rate: 글자 몇 개에 하나꼴로 깨뜨릴지. 750이면 재시도로 모두 복구되어야 하고, 200은 블록 넷 중 셋이 깨지는 가혹한 조건이다. single: 한 블록에 한 글자만 깨뜨림
     static void SerialNoise(int sec, int rate, bool single, int seed)

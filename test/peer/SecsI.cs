@@ -1,4 +1,4 @@
-// SECS-I (직렬 통신, RS-232). 한 번에 한쪽만 보낸다: ENQ → EOT → 블록(본문 최대 244바이트) → ACK
+// 시험용 상대역: SECS-I (직렬 통신, RS-232). 한 번에 한쪽만 보낸다: ENQ → EOT → 블록(본문 최대 244바이트) → ACK
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
