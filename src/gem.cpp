@@ -7,7 +7,7 @@ static bool isOnline(Control c) { return (int)c >= 4; }
 static std::vector<int64> list(const std::set<int64>& s) { return std::vector<int64>(s.begin(), s.end()); }
 static bool contains(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
 
-Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l) : cfg(c), log(l), stateFile(combine(c->dataDir, "state.json"))
+Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l, Threads& t) : cfg(c), log(l), threads(t), stateFile(combine(c->dataDir, "state.json"))
 {
     makeFolders(c->dataDir); makeFolders(c->recipeDir); auto say = [this](const std::string& s) { log.write(s); };
     for (const auto& v : c->variables) { vars[v.id] = &v; values[v.id] = Item::make(v.fmt, v.value ? v.value : isText(v.fmt) || v.fmt == Fmt::L ? Json() : Json(0)); }
@@ -19,14 +19,14 @@ Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l) : cfg(c), log
     for (int64 i : saved.events) if (evs.count(i)) evOn.insert(i); if (saved.alarmsInitialized) { for (int64 i : saved.alarms) if (als.count(i)) alOn.insert(i); } else for (const auto& a : c->alarms) if (a.enabled) alOn.insert(a.id);
     spool.reset(new Spool(combine(c->dataDir, "spool.dat"), c->spoolMax, c->spoolOverwrite, say)); spoolTotal = spool->count(); state = c->initialControl == "offline" ? Control::EquipmentOffline : Control::AttemptOnline;
     if (c->gem300.enabled) g300.reset(new Gem300(*this, *c)); startZones();
-    if (c->transport == "secs1") { SecsISettings s; s.port = c->comPort; s.baud = c->baud; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t1 = c->t1Ms; s.t2 = (int)(c->t2 * 1000); s.t3 = c->t3 * 1000; s.t4 = c->t4 * 1000; s.retry = c->retry; link = makeSecsI(s); }
-    else { HsmsSettings s; s.active = c->mode == "active"; s.ip = c->ip; s.port = c->port; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t3 = c->t3 * 1000; s.t5 = c->t5 * 1000; s.t6 = c->t6 * 1000; s.t7 = c->t7 * 1000; s.t8 = c->t8 * 1000; s.linktest = c->linktest * 1000; link = makeHsms(s); }
+    if (c->transport == "secs1") { SecsISettings s; s.port = c->comPort; s.baud = c->baud; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t1 = c->t1Ms; s.t2 = (int)(c->t2 * 1000); s.t3 = c->t3 * 1000; s.t4 = c->t4 * 1000; s.retry = c->retry; link = makeSecsI(s, threads); }
+    else { HsmsSettings s; s.active = c->mode == "active"; s.ip = c->ip; s.port = c->port; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t3 = c->t3 * 1000; s.t5 = c->t5 * 1000; s.t6 = c->t6 * 1000; s.t7 = c->t7 * 1000; s.t8 = c->t8 * 1000; s.linktest = c->linktest * 1000; link = makeHsms(s, threads); }
     link->onLog = say; link->onState = [this](LinkState s, const std::string& why) { onLink(s, why); }; link->onPrimary = [this](const Message& m) { onPrimary(m); };
     link->onTraffic = [this](const char* d, const Message& m) { std::string s = std::string(d) + " " + m.name() + (m.wait ? " W" : "") + " sys=" + str(m.system); if (m.body) { s += "\r\n" + m.body.toSml(cfg->logMaxLines); s.resize(s.size() - 2); } log.write(s); };
 }
 Equipment::~Equipment() {}
-void Equipment::start() { link->start(); background([this] { commLoop(); }); background([this] { sendLoop(); }); }
-void Equipment::stop() { if (stopping.exchange(true)) return; stopped.set(); kickComm(); stopTraces(); link->stop(); outbox.close(); Lock l(sync); save(); }
+void Equipment::start() { link->start(); threads.run([this] { commLoop(); }); threads.run([this] { sendLoop(); }); }
+void Equipment::stop() { if (stopping.exchange(true)) return; stopped.set(); kickComm(); stopTraces(); link->stop(); outbox.close(); timers.close(); replies.close(); reports.close(); Lock l(sync); save(); }
 
 // ---------------- 상태 ----------------
 Control Equipment::control() { Lock l(sync); return state; }
@@ -34,7 +34,7 @@ bool Equipment::online() { return isOnline(control()); }
 int Equipment::port() { return link->boundPort(); }
 Json Equipment::status()
 {
-    Lock l(sync); return Json::object({ { "link", nameOf(link->state()) }, { "communicating", communicating.load() }, { "control", nameOf(state) }, { "controlCode", (int)state }, { "spooled", spool->count() }, { "queued", (int)(outbox.size() + held.size()) }, { "dropped", dropped.load() }, { "eventsEnabled", list(evOn) }, { "alarmsSet", list(alarmSet) } });
+    Lock l(sync); return Json::object({ { "link", nameOf(link->state()) }, { "port", link->boundPort() }, { "communicating", communicating.load() }, { "control", nameOf(state) }, { "controlCode", (int)state }, { "spooled", spool->count() }, { "queued", (int)(outbox.size() + held.size()) }, { "dropped", dropped.load() }, { "eventsEnabled", list(evOn) }, { "alarmsSet", list(alarmSet) } });
 }
 void Equipment::notify(const std::string& what, const Json& d) { if (onNotify) try { onNotify(what, d); } catch (const std::exception& e) { log.write(std::string("알림 오류: ") + e.what()); } }
 void Equipment::kickComm() { { std::lock_guard<std::mutex> l(kickLock); kick = true; } kicked.notify_all(); }
@@ -123,7 +123,8 @@ bool Equipment::setAlarm(int64 id, bool on, const std::string* text)
 }
 Item Equipment::alarmItem(const AlarmDef& a, bool on, const std::string* text) { return Item::L(Item::B((a.category & 0x7F) | (on ? 0x80 : 0)), idItem(a.id), Item::raw(Fmt::A, toLatin1(text ? *text : a.text, false).substr(0, 120))); }
 bool Equipment::queue(int s, int f, const Item& body, const std::string& what) { Outgoing o; o.s = s; o.f = f; o.body = body; o.what = what; if (holds > 0) { held.push_back(o); return true; } return enqueue(o); } // sync 안에서만 부른다
-bool Equipment::enqueue(const Outgoing& o) { if (stopping) return false; if (outbox.put(o)) return true; dropped++; log.write("보고 버림(대기열 가득): " + o.what); return false; }
+bool Equipment::enqueue(const Outgoing& o) { queued++; if (outbox.put(o)) return true; queued--; if (stopping) return !o.unload && keep(o); dropped++; log.write("보고 버림(대기열 가득): " + o.what); return false; }
+void Equipment::flush(int64 ms) { const int64 last = queued, until = monotonicMs() + ms; while (handled < last && communicating && monotonicMs() < until) Sleep(10); if (communicating) link->drain(until - monotonicMs()); } // 기다리는 동안 새로 들어온 것까지는 기다리지 않는다
 void Equipment::hold() { Lock l(sync); holds++; }
 void Equipment::release() { Lock l(sync); if (--holds > 0) return; for (const auto& o : held) enqueue(o); held.clear(); }
 bool Equipment::spoolable(int s, int f)
@@ -132,23 +133,25 @@ bool Equipment::spoolable(int s, int f)
 }
 void Equipment::sendLoop()
 {
-    Outgoing o;
+    Outgoing o; struct Done { std::atomic<int64>& n; ~Done() { n++; } };
     while (outbox.take(o))
     {
-        if (stopping) return;
+        Done done = { handled };
         try
         {
+            if (stopping) { if (!o.unload) keep(o); continue; } // 끝내는 중이면 남은 것을 저장만 한다
             if (o.unload) { unload(); continue; } if (!online() && o.s != 6 && o.s != 5) continue; if (spool->count() > 0 && spoolable(o.s, o.f)) { keep(o); continue; } if (!communicating) { keep(o); continue; } // 저장분이 있으면 순서를 지키려고 그 뒤에 붙인다
             try { if (granted(o.s, o.f, o.body)) link->request(o.s, o.f, o.body); else dropped++; }
             catch (const RequestError& e) { noReply(e); log.write(o.what + " 전송 실패: " + e.what()); if (e.kind == Fail::Disconnected || e.kind == Fail::NotSelected || e.kind == Fail::T3Timeout) keep(o); else dropped++; }
         }
         catch (const std::exception& e) { log.write(std::string("전송 처리 오류: ") + e.what()); }
     }
+    spool->settle();
 }
-void Equipment::keep(const Outgoing& o)
+bool Equipment::keep(const Outgoing& o) // 저장했으면 true
 {
     const bool wanted = spoolable(o.s, o.f); if (wanted) { Lock l(sync); if (spool->count() == 0) { spoolTotal = 0; spoolStart = clockText(); spoolFull = ""; } spoolTotal++; if (spoolFull.empty() && spool->count() + 1 >= cfg->spoolMax) spoolFull = clockText(); } // 저장이 시작된 뒤 저장하려 한 개수, 시작한 시각, 가득 찬 시각
-    if (wanted && spool->add(o.s, o.f, Item::encode(o.body))) { log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return; } dropped++; log.write(o.what + " 버림: 서버와 연결되지 않음"); notify("dropped", Json::object({ { "what", o.what } }));
+    if (wanted && spool->add(o.s, o.f, Item::encode(o.body), !stopping)) { log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return true; } dropped++; log.write(o.what + (stopping ? " 버림: 보내기 전에 끝냄" : " 버림: 서버와 연결되지 않음")); notify("dropped", Json::object({ { "what", o.what } })); return false;
 }
 void Equipment::unload()
 {
@@ -290,7 +293,7 @@ void Equipment::remoteCommand(const Message& m, const Item& name, const Item& pa
 void Equipment::ask(const HostRequestP& q, const std::function<void(int, const Item&)>& answer)
 {
     q->answer = answer; if (!onHostRequest) { q->reply(2); return; }
-    q->timer = timers().add(cfg->hostReplySeconds * 1000LL, 0, [this, q] { replies.run([this, q] { try { if (q->reply(2)) log.write(q->name + ": 장비 프로그램이 답하지 않아 거절로 응답"); } catch (const std::exception& e) { log.write(std::string("응답 오류: ") + e.what()); } }); }); // 응답 전송이 늦어져도 다른 시간 재기를 막지 않도록 따로 보낸다
+    q->timers = &timers; q->timer = timers.add(cfg->hostReplySeconds * 1000LL, 0, [this, q] { replies.run([this, q] { try { if (q->reply(2)) log.write(q->name + ": 장비 프로그램이 답하지 않아 거절로 응답"); } catch (const std::exception& e) { log.write(std::string("응답 오류: ") + e.what()); } }); }); // 응답 전송이 늦어져도 다른 시간 재기를 막지 않도록 따로 보낸다
     try { onHostRequest(q); } catch (const std::exception& e) { log.write(std::string("명령 전달 오류: ") + e.what()); q->reply(2); }
 }
 void Equipment::askProgram(const std::string& what, const Json& data, const std::function<void(int, HostRequest&)>& answer) { auto q = std::make_shared<HostRequest>(); q->name = what; q->data = data; HostRequest* raw = q.get(); ask(q, [raw, answer](int code, const Item&) { answer(code, *raw); }); }
@@ -306,7 +309,7 @@ int Equipment::setClock(const std::string& s)
 // ---------------- 저장 후 재전송 ----------------
 void Equipment::s6f23(const Message& m)
 {
-    const int64 c = m.body.integer(); if (spool->count() == 0) { link->reply(m, 24, Item::B(2)); return; } if (c == 1) { spool->clear(); log.write("서버 요청으로 저장분 삭제"); } link->reply(m, 24, Item::B(0)); if (c != 1) { Outgoing o; o.unload = true; outbox.put(o); }
+    const int64 c = m.body.integer(); if (spool->count() == 0) { link->reply(m, 24, Item::B(2)); return; } if (c == 1) { spool->clear(); log.write("서버 요청으로 저장분 삭제"); } link->reply(m, 24, Item::B(0)); if (c != 1) { Outgoing o; o.unload = true; o.what = "저장분 보내기"; enqueue(o); }
 }
 Item Equipment::setSpool(const Item& b)
 {
@@ -319,17 +322,17 @@ Item Equipment::setSpool(const Item& b)
 int Equipment::startTrace(const Item& b)
 {
     b.needList(5); const std::string key = b[0].text(), per = b[1].text(); const int64 total = b[2].integer(), group = b[3].integer(); std::vector<int64> ids; for (const auto& x : b[4].needList().items()) ids.push_back(x.integer());
-    { Lock l(sync); auto old = traces.find(key); if (old != traces.end()) { timers().cancel(old->second->timer); traces.erase(old); } } if (total == 0) return 0;
+    { Lock l(sync); auto old = traces.find(key); if (old != traces.end()) { timers.cancel(old->second->timer); traces.erase(old); } } if (total == 0) return 0;
     if ((per.size() != 6 && per.size() != 8) || per.find_first_not_of("0123456789") != std::string::npos) return 3; auto two = [&per](int p) { return (int64)(per[p] - '0') * 10 + per[p + 1] - '0'; }; const int64 ms = ((two(0) * 60 + two(2)) * 60 + two(4)) * 1000 + (per.size() == 8 ? two(6) * 10 : 0); if (ms < 100) return 3;
     for (int64 i : ids) if (!vars.count(i)) return 4; if (group < 1 || group > total) return 5; Lock l(sync); if (traces.size() >= 20) return 2;
-    auto t = std::make_shared<Trace>(); t->id = b[0]; t->ids = ids; t->total = total; t->group = group; traces[key] = t; std::weak_ptr<Trace> w = t; t->timer = timers().add(ms, ms, [this, key, w] { if (auto x = w.lock()) sample(key, x); }); return 0;
+    auto t = std::make_shared<Trace>(); t->id = b[0]; t->ids = ids; t->total = total; t->group = group; traces[key] = t; std::weak_ptr<Trace> w = t; t->timer = timers.add(ms, ms, [this, key, w] { if (auto x = w.lock()) sample(key, x); }); return 0;
 }
 void Equipment::sample(const std::string& key, const std::shared_ptr<Trace>& t)
 {
     Lock l(sync); auto cur = traces.find(key); if (cur == traces.end() || cur->second != t) return; for (int64 i : t->ids) t->buf.push_back(getValue(i)); t->count++;
-    if (t->count % t->group == 0 || t->count >= t->total) { queue(6, 1, Item::L(t->id, Item::U4(t->count), Item::A(clockText()), Item::List(t->buf)), "추적 " + key); t->buf.clear(); } if (t->count >= t->total) { timers().cancel(t->timer); traces.erase(cur); }
+    if (t->count % t->group == 0 || t->count >= t->total) { queue(6, 1, Item::L(t->id, Item::U4(t->count), Item::A(clockText()), Item::List(t->buf)), "추적 " + key); t->buf.clear(); } if (t->count >= t->total) { timers.cancel(t->timer); traces.erase(cur); }
 }
-void Equipment::stopTraces() { Lock l(sync); for (auto& t : traces) timers().cancel(t.second->timer); traces.clear(); }
+void Equipment::stopTraces() { Lock l(sync); for (auto& t : traces) timers.cancel(t.second->timer); traces.clear(); }
 
 // ---------------- 레시피 ----------------
 static bool nameOk(const std::string& n) // 서버가 보낸 이름으로 다른 폴더에 쓰지 못하게 한다
@@ -367,16 +370,17 @@ Spool::Spool(const std::string& file, int m, bool o, const std::function<void(co
 Spool::~Spool() { CloseHandle(h); }
 int64 Spool::length() { LARGE_INTEGER n; if (!GetFileSizeEx(h, &n)) throw Error("저장 파일 오류: " + system(GetLastError())); return n.QuadPart; }
 void Spool::read(int64 at, char* b, std::size_t n) { LARGE_INTEGER p; p.QuadPart = at; DWORD k = 0; if (!SetFilePointerEx(h, p, 0, FILE_BEGIN) || !ReadFile(h, b, (DWORD)n, &k, 0) || k != n) throw Error("저장 파일을 읽을 수 없음"); }
-void Spool::write(int64 at, const std::string& b) { LARGE_INTEGER p; p.QuadPart = at; DWORD k = 0; if (!SetFilePointerEx(h, p, 0, FILE_BEGIN) || !WriteFile(h, b.data(), (DWORD)b.size(), &k, 0) || k != b.size() || !FlushFileBuffers(h)) throw Error("저장 파일을 쓸 수 없음: " + system(GetLastError())); }
+void Spool::write(int64 at, const std::string& b, bool sure) { LARGE_INTEGER p; p.QuadPart = at; DWORD k = 0; if (!SetFilePointerEx(h, p, 0, FILE_BEGIN) || !WriteFile(h, b.data(), (DWORD)b.size(), &k, 0) || k != b.size() || (sure && !FlushFileBuffers(h))) throw Error("저장 파일을 쓸 수 없음: " + system(GetLastError())); }
 void Spool::cut(int64 n) { LARGE_INTEGER p; p.QuadPart = n; if (!SetFilePointerEx(h, p, 0, FILE_BEGIN) || !SetEndOfFile(h) || !FlushFileBuffers(h)) throw Error("저장 파일을 줄일 수 없음: " + system(GetLastError())); }
 void Spool::savePos(int64 p) // 디스크에 바로 내려쓰지는 않는다. 도중에 꺼져 이 값이 깨지면 처음부터 다시 보낼 뿐 잃는 것은 없다
 {
     HANDLE f = CreateFileW(wide(posFile).c_str(), GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0); const std::string s = str(p); DWORD k = 0; const bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, s.data(), (DWORD)s.size(), &k, 0); if (f != INVALID_HANDLE_VALUE) CloseHandle(f); if (!ok) throw Error("저장 위치를 쓸 수 없음: " + system(GetLastError()));
 }
 int Spool::count() { Lock l(sync); return (int)index.size(); }
-bool Spool::add(int s, int f, const std::string& body)
+void Spool::settle() { Lock l(sync); FlushFileBuffers(h); }
+bool Spool::add(int s, int f, const std::string& body, bool sure) // sure가 false면 디스크에 내려쓰기를 기다리지 않는다. 한꺼번에 많이 넣은 뒤 settle을 부른다
 {
-    Lock l(sync); if ((int)index.size() >= max) { if (!overwrite) return false; pop(); } const int64 p = length(); const std::uint32_t n = (std::uint32_t)body.size(); std::string b; for (int k = 0; k < 4; k++) b.push_back((char)(n >> (8 * k))); b.push_back((char)s); b.push_back((char)f); b += body; write(p, b); index.push_back(p); return true;
+    Lock l(sync); if ((int)index.size() >= max) { if (!overwrite) return false; pop(); } const int64 p = length(); const std::uint32_t n = (std::uint32_t)body.size(); std::string b; for (int k = 0; k < 4; k++) b.push_back((char)(n >> (8 * k))); b.push_back((char)s); b.push_back((char)f); b += body; write(p, b, sure); index.push_back(p); return true;
 }
 bool Spool::peek(int& s, int& f, std::string& body) { Lock l(sync); if (index.empty()) return false; char b[6]; read(index.front(), b, 6); s = (byte)b[4]; f = (byte)b[5]; body.assign((std::size_t)((byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (std::uint32_t)(byte)b[3] << 24), 0); if (!body.empty()) read(index.front() + 6, &body[0], body.size()); return true; }
 void Spool::pop() { Lock l(sync); if (index.empty()) return; index.pop_front(); if (index.empty()) { clear(); return; } head = index.front(); if (head > 32 * 1024 * 1024) compact(); savePos(head); }

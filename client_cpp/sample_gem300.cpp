@@ -1,4 +1,4 @@
-﻿// 사용 예(C++, GEM300): sample_gem300_cpp.exe [포트]    GemDriver 설정은 config\gem_config_gem300.json
+﻿// 사용 예(C++, GEM300): sample_gem300_cpp.exe [포트 또는 설정 파일]    포트를 주면 GemDriver.exe 에 붙고, 설정 파일(config\gem_config_gem300.json)을 주면 GemDriver.dll 로 돌린다.
 // 로드포트 2개, 정렬기(ALIGNER), 스테이지(STAGE)가 있는 검사 장비를 흉내 낸다. 실제 장비에서는 Arrive, Unload, OneWafer 안을 센서·로봇 제어로 바꾸면 된다.
 // 시험용 입력은 서버의 글자 메시지(S10F3)로 받는다: "LOAD 1 CAR1 33133" = 1번 포트에 CAR1 도착(숫자는 칸별 상태, 3 = 기판 있음), "QUIT" = 끝
 #include "GemClient.h"
@@ -75,9 +75,9 @@ class Tool
         else std::cout << type << std::endl;
     }
 public:
-    int Run(int port) {
+    int Run(const std::string& a) {
         g_.OnEvent = [this](const gem::Json& e) { { std::lock_guard<std::mutex> l(m_); q_.push_back(e); } cv_.notify_one(); };   // 알려 준 일은 쌓아 두기만 하고, 장비 동작은 아래 한 곳에서 차례로 한다
-        g_.Start(port);
+        if (atoi(a.c_str()) > 0) g_.Start(atoi(a.c_str())); else { gem::Result s = g_.Start(a); if (!s.ok) { std::cout << "시작 실패: " << s.error << std::endl; return 2; } }
         while (!quit_) {
             gem::Json e; bool got = false;
             { std::unique_lock<std::mutex> l(m_); if (q_.empty() && !Busy()) cv_.wait_for(l, std::chrono::milliseconds(200)); if (!q_.empty()) { e = q_.front(); q_.pop_front(); got = true; } }
@@ -87,4 +87,4 @@ public:
     }
 };
 
-int main(int argc, char** argv) { SetConsoleOutputCP(CP_UTF8); Tool t; return t.Run(argc > 1 ? atoi(argv[1]) : 5100); }
+int main(int argc, char** argv) { SetConsoleOutputCP(CP_UTF8); Tool t; return t.Run(argc > 1 ? argv[1] : "5100"); }

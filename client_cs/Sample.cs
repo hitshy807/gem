@@ -1,4 +1,4 @@
-﻿// 사용 예(C#): sample_cs.exe [포트]
+﻿// 사용 예(C#): sample_cs.exe [포트 또는 설정 파일]   포트를 주면 GemDriver.exe 에 붙고, 설정 파일을 주면 GemDriver.dll 로 이 프로그램 안에서 돌린다.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -26,7 +26,8 @@ static class Sample
                     case "control": Console.WriteLine("제어 상태: " + e.Text("state")); break;
                 }
             };
-            g.Start(a.Length > 0 ? int.Parse(a[0]) : 5100);
+            int port; if (a.Length == 0) g.Start(5100); else if (int.TryParse(a[0], out port)) g.Start(port);       // exe 방식
+            else { GemResult s = g.Start(a[0]); if (!s.Ok) { Console.WriteLine("시작 실패: " + s.Error); return 2; } }   // DLL 방식
             for (int i = 0; i < 600 && !stop; i++)
             {
                 if (i == 30)

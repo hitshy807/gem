@@ -78,8 +78,15 @@ bool removeFile(const std::string& file);
 std::vector<std::string> listFiles(const std::string& dir, const std::string& pattern); // 이름만
 
 // ---- 스레드 ----
-void background(const std::function<void()>& f);
-extern std::function<void(const std::string&)> onThreadError; // 스레드 안에서 아무도 처리하지 않은 오류를 받는다
+/// 드라이버 한 벌이 쓰는 스레드 묶음. DLL은 장비 프로그램 안에서 돌기 때문에, 끝낼 때 스레드가 남지 않았는지 확인할 수 있어야 한다
+class Threads {
+    std::mutex m; std::vector<HANDLE> v; bool joining = false;
+public:
+    std::function<void(const std::string&)> onError;         // 스레드 안에서 아무도 처리하지 않은 오류를 받는다. 처음에 정한다
+    Threads() {} ~Threads(); Threads(const Threads&) = delete; Threads& operator=(const Threads&) = delete;
+    void run(const std::function<void()>& f);
+    bool join(int64 ms, DWORD (*wait)(HANDLE, DWORD) = 0);   // 모두 끝날 때까지 기다린다. 시간 안에 끝나지 않으면 false. wait: WaitForSingleObject 대신 쓸 함수
+};
 
 /// 한 번 켜면 켜진 채로 있는 신호
 class Signal {
@@ -108,24 +115,24 @@ public:
 
 /// 오래 걸리는 일을 나눠 맡는 스레드 묶음. 스레드는 필요할 때 max개까지만 만들고, 그 이상은 줄을 세운다. 줄이 가득 차면 받지 않는다(false)
 class Workers {
-    struct State { std::mutex m; std::condition_variable c; std::deque<std::function<void()> > q; int idle = 0, count = 0; bool closed = false; void loop(); };
-    const std::shared_ptr<State> s = std::make_shared<State>(); const int max; const std::size_t limit;
+    Threads& threads; std::mutex m; std::condition_variable c; std::deque<std::function<void()> > q; int idle = 0, count = 0; bool closed = false; const int max; const std::size_t limit; void loop();
 public:
-    Workers(int threads, std::size_t queue) : max(threads), limit(queue) {}
-    ~Workers() { { std::lock_guard<std::mutex> l(s->m); s->closed = true; } s->c.notify_all(); }
+    Workers(Threads& t, int n, std::size_t queue) : threads(t), max(n), limit(queue) {}
     Workers(const Workers&) = delete; Workers& operator=(const Workers&) = delete;
     bool run(const std::function<void()>& f);
+    void close();                                            // 하던 일까지만 하고 끝낸다. 줄 서 있던 일은 버린다
 };
 
 /// 정한 시간 뒤에 한 번, 또는 되풀이해서 부른다
 class Timers {
     struct Job { int64 every; std::function<void()> f; };
-    std::mutex m; std::condition_variable c; std::map<std::pair<int64, int64>, Job> jobs; std::map<int64, int64> due; int64 last = 0; bool started = false;
+    Threads& threads; std::mutex m; std::condition_variable c; std::map<std::pair<int64, int64>, Job> jobs; std::map<int64, int64> due; int64 last = 0; bool started = false, closed = false;
     void loop();
 public:
+    explicit Timers(Threads& t) : threads(t) {} Timers(const Timers&) = delete; Timers& operator=(const Timers&) = delete;
     int64 add(int64 ms, int64 every, const std::function<void()>& f); // 돌려준 번호로 취소한다
     void cancel(int64 id);
+    void close();
 };
-Timers& timers();
 
 } // namespace gem

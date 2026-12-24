@@ -1,10 +1,16 @@
 @echo off
-rem build.cmd [x64^|x86]  Builds bin\GemDriver.exe (C++17, no external libraries) and the test programs
+rem build.cmd [x64^|x86^|all]  Builds bin\GemDriver.exe and bin\x64 or x86\GemDriver.dll (C++17, no external libraries), and the test programs
+rem all = both DLLs, and the 64-bit GemDriver.exe
 rem Needs Visual Studio 2019 or later with "Desktop development with C++". The 14.4x toolset is used if installed (its programs also run on Windows 7).
 setlocal
 cd /d "%~dp0"
 set "ARCH=%~1"
 if not defined ARCH set "ARCH=x64"
+if /i "%ARCH%"=="all" (
+  call "%~f0" x86 || exit /b 1
+  call "%~f0" x64
+  exit /b
+)
 set "VC="
 set "VER="
 for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find VC\Auxiliary\Build\vcvarsall.bat`) do set "VC=%%i"
@@ -13,13 +19,23 @@ if not defined VC echo Visual C++ not found & exit /b 1
 if defined VER (call "%VC%" %ARCH% -vcvars_ver=%VER% >nul 2>nul) else (call "%VC%" %ARCH% >nul 2>nul)
 set "OBJ=bin\obj_%ARCH%"
 if not exist %OBJ%\src mkdir %OBJ%\src
+if not exist %OBJ%\dll mkdir %OBJ%\dll
+if not exist bin\%ARCH% mkdir bin\%ARCH%
 set OPT=/nologo /std:c++17 /EHsc /W4 /WX /O2 /MT /utf-8 /MP
 cl %OPT% /c src\*.cpp /Fo%OBJ%\src\ || exit /b 1
 link /nologo /out:bin\GemDriver.exe %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+move /y %OBJ%\src\main.obj %OBJ%\main.obj >nul
+rem The DLL is the same driver, with the C functions of client_c compiled in
+cl %OPT% /DGEM_DLL_BUILD /c dll\dll.cpp /Fo%OBJ%\dll\ || exit /b 1
+cl /nologo /W4 /WX /O2 /MT /utf-8 /DGEM_DLL_BUILD /c client_c\gem_client.c /Fo%OBJ%\dll\ || exit /b 1
+link /nologo /dll /def:dll\GemDriver.def /out:bin\%ARCH%\GemDriver.dll %OBJ%\dll\*.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+del bin\%ARCH%\GemDriver.exp
 if not exist test\unit.cpp goto done
 cl %OPT% /c test\unit.cpp /Fo%OBJ%\ || exit /b 1
-move /y %OBJ%\src\main.obj %OBJ%\main.obj >nul
 link /nologo /out:bin\GemUnit.exe %OBJ%\unit.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+cl %OPT% /c test\dll_host.cpp test\dll_test.cpp /Fo%OBJ%\ || exit /b 1
+link /nologo /out:bin\%ARCH%\GemDllHost.exe %OBJ%\dll_host.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
+link /nologo /out:bin\%ARCH%\GemDllTest.exe %OBJ%\dll_test.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
 rem The test counterpart (customer host and equipment program roles) is separate C# code
 "%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /r:System.Web.Extensions.dll /target:exe /out:bin\GemTest.exe test\*.cs test\peer\*.cs || exit /b 1
 :done

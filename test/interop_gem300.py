@@ -1,12 +1,12 @@
-"""독립적으로 개발된 공개 라이브러리 secsgem(LGPL, 시험에만 사용)을 고객사 서버 역할로 두고, GEM300 설정의 GemDriver.exe 와 C/C++/C# GEM300 예제를 함께 시험한다.
+"""독립적으로 개발된 공개 라이브러리 secsgem(LGPL, 시험에만 사용)을 고객사 서버 역할로 두고, GEM300 설정의 GemDriver.exe(또는 GemDriver.dll)와 C/C++/C# GEM300 예제를 함께 시험한다.
 라이브러리에 없는 메시지(S3, S14F9, S16)는 구조를 손으로 만들고, 값의 변환과 통신은 라이브러리가 한다.
-사용: python interop_gem300.py <GEM300 예제 실행 파일> [hsms|secs1]   (pip install secsgem==0.3.0 필요, secs1 은 직렬 통신 규약을 TCP 위에서)"""
+사용: python interop_gem300.py <GEM300 예제 실행 파일> [hsms|secs1] [dll]   dll을 붙이면 예제 안에서 GemDriver.dll로 돌린다   (pip install secsgem==0.3.0 필요, secs1 은 직렬 통신 규약을 TCP 위에서)"""
 import sys,os,json,time,subprocess,tempfile,shutil,socket,logging
 import secsgem.hsms,secsgem.secsitcp,secsgem.gem,secsgem.common
 from secsgem.secs.variables import String,U1,U2,U4,Boolean,Binary,F4
 from secsgem.secs.data_items import V
 from secsgem.secs.functions import SecsStreamFunction
-logging.disable(logging.CRITICAL); sys.stdout.reconfigure(encoding='utf-8'); root=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); sample=os.path.abspath(sys.argv[1]); serial=len(sys.argv)>2 and sys.argv[2]=='secs1'; res=[]
+logging.disable(logging.CRITICAL); sys.stdout.reconfigure(encoding='utf-8'); root=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); sample=os.path.abspath(sys.argv[1]); serial='secs1' in sys.argv[2:]; dll='dll' in sys.argv[2:]; res=[]
 def ck(n,ok,i=''): res.append(bool(ok)); print('PASS' if ok else 'FAIL',n,'' if ok and len(str(i))>150 else i,flush=True)
 def free():
     s=socket.socket(); s.bind(('127.0.0.1',0)); p=s.getsockname()[1]; s.close(); return p
@@ -45,7 +45,7 @@ cfg.update(ip='127.0.0.1',port=port,apiPort=api,linktest=2)
 if serial: cfg.update(transport='secs1',comPort='tcp:127.0.0.1:%d'%port,t2=2)
 cp=os.path.join(tmp,'gem_config.json'); json.dump(cfg,open(cp,'w',encoding='utf8')); exe=os.path.join(root,'bin','GemDriver.exe')
 ids={(r[0],r[2]):int(r[1]) for r in (l.split(',') for l in subprocess.run([exe,'--list',cp],capture_output=True).stdout.decode('utf8').splitlines()[1:]) if len(r)>2}; VAR=lambda n:ids['변수',n]; EV={v:k[1] for k,v in ids.items() if k[0]=='이벤트'}
-start=lambda:subprocess.Popen([exe,cp],stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT); drv=app=h=None; out=open(os.path.join(tmp,'app.txt'),'wb')
+start=lambda:subprocess.Popen([exe,cp],stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT); run=lambda:subprocess.Popen([sample,cp if dll else str(api)],stdout=out); drv=app=h=None; out=open(os.path.join(tmp,'app.txt'),'wb')
 WANT=['CarrierID','PortID','CarrierReason','SlotMap','PRJobID','PRJobState','CtrlJobID','CtrlJobState','SubstID','SubstLocID','SubstState','SubstProcState','PortTransferState']
 try:
     opt=dict(address='127.0.0.1',port=port,device_type=secsgem.common.DeviceType.HOST,session_id=1)
@@ -56,21 +56,26 @@ try:
     h.register_stream_function(6,11,on11); h.register_stream_function(6,5,lambda hd,m:hd.send_response(F(6,6)(0),m.header.system)); h.register_stream_function(7,27,lambda hd,m:(verified.append(dec(m.data)),hd.protocol.send_response(Raw(7,28,b'',False),m.header.system)))
     for s_,f_ in ((3,18),(3,30),(7,24),(7,26),(7,27),(14,10),(14,20),(16,6),(16,12),(16,16),(16,20),(16,28)): st.streams_functions.update(type('S%dF%d'%(s_,f_),(SecsStreamFunction,),dict(_stream=s_,_function=f_,_data_format=V))) # 라이브러리는 모르는 메시지의 답을 버리므로 이름만 등록해 둔다
     if serial: h.enable()
-    drv=start()
+    if dll: app=run()
+    else: drv=start()
     def up():
         try: socket.create_connection(('127.0.0.1',api),1).close(); return True
         except OSError: return False
-    ck('GemDriver.exe 시작(GEM300 설정, %s)'%('직렬 규약' if serial else 'HSMS'),until(up)); print('INFO 예제:',os.path.relpath(sample,root))
+    dll or ck('GemDriver.exe 시작(GEM300 설정, %s)'%('직렬 규약' if serial else 'HSMS'),until(up)); print('INFO 예제:',os.path.relpath(sample,root),'(GemDriver.dll)' if dll else '')
     if not serial: h.enable()
     ck('접속·통신 확립',h.waitfor_communicating(15))
     def rq(f): m=h.send_and_waitfor_response(f); return lib(m) if m else None
+    def online(): # 온라인이 되기 전에는 장비가 S1F0(거래 취소)으로 답하는데, 이 라이브러리는 그것을 풀지 못하고 예외를 낸다
+        try: return rq(F(1,3)([VAR('ControlState')]))==[5]
+        except ValueError: return False
     def raw(s,f,b=b''): m=h.protocol.send_and_waitfor_response(Raw(s,f,b)); return ('S%dF%d'%(m.header.stream,m.header.function),dec(m.data)) if m else None
     seen=lambda n,frm=0,**k:[i for i,(e,v) in enumerate(ev) if i>=frm and e==n and all(v.get(a)==b for a,b in k.items())]
     names=lambda pre,frm=0:[e for e,v in ev[frm:] if e.startswith(pre)]
     say=lambda t:h.send_stream_function(F(10,3)({'TID':0,'TEXT':t}))
-    until(lambda:rq(F(1,3)([VAR('ControlState')]))==[5]); ck('보고 정의·연결·켜기(전체 이벤트 %d개)'%len(EV),[rq(F(2,33)({'DATAID':1,'DATA':[]})),rq(F(2,33)({'DATAID':1,'DATA':[{'RPTID':1,'VID':[VAR(n) for n in WANT]}]})),rq(F(2,35)({'DATAID':1,'DATA':[{'CEID':i,'RPTID':[1]} for i in EV]})),rq(F(2,37)({'CEED':True,'CEID':[]}))]==[0]*4)
+    until(online); ck('보고 정의·연결·켜기(전체 이벤트 %d개)'%len(EV),[rq(F(2,33)({'DATAID':1,'DATA':[]})),rq(F(2,33)({'DATAID':1,'DATA':[{'RPTID':1,'VID':[VAR(n) for n in WANT]}]})),rq(F(2,35)({'DATAID':1,'DATA':[{'CEID':i,'RPTID':[1]} for i in EV]})),rq(F(2,37)({'CEED':True,'CEID':[]}))]==[0]*4)
     ck('S7F3 레시피',rq(F(7,3)({'PPID':'RCP_A','PPBODY':b'\x01\x02'}))==0)
-    ack=lambda:raw(10,3,L(BI(0),A('HI')))[1]; r=ack(); app=subprocess.Popen([sample,str(api)],stdout=out); ck('예제가 붙기 전에는 S10F3에 2(표시할 곳 없음), 붙으면 0',r==2 and until(lambda:ack()==0),r)
+    ack=lambda:raw(10,3,L(BI(0),A('HI')))[1]
+    if not dll: r=ack(); app=run(); ck('예제가 붙기 전에는 S10F3에 2(표시할 곳 없음), 붙으면 0',r==2 and until(lambda:ack()==0),r)
     # ---- 1) 서버가 예약한 캐리어, 프로세스 잡 2개, 자동 시작 ----
     smap=L(A('SlotMap'),L(*[N1(x) for x in (3,3,1,3,3)])); cont=L(A('ContentMap'),L(*[L(A('LOT1' if w else ''),A(w)) for w in ('W1','W2','','W4','W5')]))
     r=raw(3,17,L(N4(1),A('Bind'),A('CAR1'),N1(1),L(smap,cont))); ck('S3F17 캐리어 예약(Bind)',r==('S3F18',[0,[]]),r); say('LOAD 1 CAR1 33133'); ck('예제가 캐리어를 올림 → 번호와 슬롯을 장비가 확인',until(lambda:seen('CarrierSlotMapNotReadToSlotMapVerificationOK',CarrierID='CAR1')),names('Carrier'))
@@ -98,21 +103,23 @@ try:
     r=raw(3,17,L(N4(1),A('CancelCarrier'),A('CAR3'),N1(1),L())); ck('서버가 취소하면 예제가 내려놓음',r[1][0]==0 and until(lambda:seen('CarrierIDWaitingForHostToIDVerificationFailed',0,CarrierID='CAR3')) and until(lambda:seen('CarrierDeleted',0,CarrierID='CAR3')),r)
     r=raw(16,27,L(A('NOPE'),N1(1),L())); ck('없는 컨트롤 잡은 거절',r[0]=='S16F28' and r[1][0]==False and r[1][1][0]==3,r); bad=[]; h.register_stream_function(9,7,lambda hd,m:bad.append(1)); h.protocol.send_stream_function(Raw(16,15,L(N4(1),L(L())))); ck('형식이 틀리면 S9F7',until(lambda:bad))
     # ---- 4) 나머지 기본 기능 ----
-    s=socket.create_connection(('127.0.0.1',api),5); s.settimeout(10); fl=s.makefile('rw',encoding='utf8',newline='\n')
+    if not dll: s=socket.create_connection(('127.0.0.1',api),5); s.settimeout(10); fl=s.makefile('rw',encoding='utf8',newline='\n')
     def do(**k):
         fl.write(json.dumps(dict(k,id=1))+'\n'); fl.flush()
         while True:
             d=json.loads(fl.readline())
             if 'evt' not in d: return d
-    r=raw(2,45,L(N4(1),L(L(N4(100),L(L(BI(1),L(F4(80).encode(),F4(20).encode()))))))); ck('S2F45 한계값 정하기',r[1][0]==0 if isinstance(r[1][0],int) else r[1][0]==b'\0',r); r=raw(2,47,L(N4(100))); ck('S2F47 한계값 조회',r[1][0][0]==100 and [round(x) if isinstance(x,float) else x for x in r[1][0][1][3][0][1:]]==[80,20],r); k=len(ev); do(cmd='set',values={'100':85.5}); do(cmd='set',values={'100':50}); do(cmd='set',values={'100':10}); do(cmd='set',values={'100':50}); ck('  위·아래로 넘을 때만 이벤트(85.5 → 50 → 10 → 50에서 2건)',until(lambda:len(seen('TemperatureLimit',k))==2) and not until(lambda:len(seen('TemperatureLimit',k))>2,.5),names('Temp',k))
+    r=raw(2,45,L(N4(1),L(L(N4(100),L(L(BI(1),L(F4(80).encode(),F4(20).encode()))))))); ck('S2F45 한계값 정하기',r[1][0]==0 if isinstance(r[1][0],int) else r[1][0]==b'\0',r); r=raw(2,47,L(N4(100))); ck('S2F47 한계값 조회',r[1][0][0]==100 and [round(x) if isinstance(x,float) else x for x in r[1][0][1][3][0][1:]]==[80,20],r);
+    if not dll: k=len(ev); do(cmd='set',values={'100':85.5}); do(cmd='set',values={'100':50}); do(cmd='set',values={'100':10}); do(cmd='set',values={'100':50}); ck('  위·아래로 넘을 때만 이벤트(85.5 → 50 → 10 → 50에서 2건)',until(lambda:len(seen('TemperatureLimit',k))==2) and not until(lambda:len(seen('TemperatureLimit',k))>2,.5),names('Temp',k))
     r=raw(7,23,L(A('FMT1'),A('MODEL'),A('1.0'),L(L(U2(1).encode(),L(A('SPEED'),N4(100))),L(U2(2).encode(),L())))); ck('S7F23 항목형 레시피 → 검사 결과가 S7F27로 옴',r[0]=='S7F24' and until(lambda:verified) and verified[0]==['FMT1',[]],(r,verified)); r=raw(7,25,A('FMT1')); ck('S7F25 되돌려 받기',r[1]==['FMT1','MODEL','1.0',[[1,['SPEED',100]],[2,[]]]],r); ck('S2F25 되돌려 보내기',rq(F(2,25)(b'\x01\x02\xff')) in (b'\x01\x02\xff',[1,2,255]))
     # ---- 5) 운전 중에 GemDriver 가 죽었다 살아남 ----
     say('LOAD 1 CAR4 3333333333'); until(lambda:seen('CarrierNoStateToIDWaitingForHost',0,CarrierID='CAR4')); go=L(N4(1),A('ProceedWithCarrier'),A('CAR4'),N1(1),L()); raw(3,17,go); until(lambda:seen('CarrierSlotMapNotReadToSlotMapWaitingForHost',0,CarrierID='CAR4')); raw(3,17,go); raw(16,15,L(N4(1),L(pj('PJ4',['CAR4'],[])))); raw(14,9,cj('CJ4',['PJ4'])); ck('운전 시작',until(lambda:seen('SubstInProcessToProcessed',0,SubstID='CAR4.02')))
-    s.close(); drv.kill(); drv.wait(); time.sleep(3 if serial else .5); k=len(ev); drv=start(); ck('운전 중 GemDriver.exe 강제 종료 후 재시작',until(up)); 
+    if dll: app.kill(); app.wait(); time.sleep(3 if serial else .5); k=len(ev); app=run(); time.sleep(1); ck('운전 중 장비 프로그램 강제 종료 후 재시작',app.poll() is None); until(online,25); say('LOAD 1 CAR4 3333333333')
+    else: s.close(); drv.kill(); drv.wait(); time.sleep(3 if serial else .5); k=len(ev); drv=start(); ck('운전 중 GemDriver.exe 강제 종료 후 재시작',until(up))
     def car4():
         try: return dec(h.send_and_waitfor_response(q('Carrier',['CAR4'],[],['CarrierIDStatus','LocationID'])).data)[0]
         except Exception: return None
-    ck('  예제가 스스로 다시 붙어 놓여 있는 캐리어를 다시 알림(서버가 S14F1로 확인)',until(lambda:car4()==[['CAR4',[['CarrierIDStatus',1],['LocationID','LP1']]]],25),car4()) # 온라인이 되기 전에 생긴 이벤트는 오지 않으므로 이벤트로는 확인하지 않는다
+    ck('  놓여 있는 캐리어를 다시 알림(서버가 S14F1로 확인)' if dll else '  예제가 스스로 다시 붙어 놓여 있는 캐리어를 다시 알림(서버가 S14F1로 확인)',until(lambda:car4()==[['CAR4',[['CarrierIDStatus',1],['LocationID','LP1']]]],25),car4()) # 온라인이 되기 전에 생긴 이벤트는 오지 않으므로 이벤트로는 확인하지 않는다
     raw(3,17,go); until(lambda:seen('CarrierSlotMapNotReadToSlotMapWaitingForHost',k)); raw(3,17,go); until(lambda:len(seen('SubstNoStateToAtSource',k))==10); r=raw(16,15,L(N4(1),L(pj('PJ5',['CAR4'],[9,10])))); raw(14,9,cj('CJ5',['PJ5'])); ck('  서버가 잡을 다시 만들면 끝까지 진행',until(lambda:seen('CJCompletedToNoState',k,CtrlJobID='CJ5'),30) and len(seen('SubstInProcessToProcessed',k))==2 and until(lambda:seen('CarrierInAccessToCarrierComplete',k)),(r,names('CJ',k)))
     until(lambda:seen('MaterialRemoved',k)); say('QUIT'); ck('예제 정상 종료',until(lambda:app.poll() is not None) and app.returncode==0,app.poll()); out.flush(); no=[l for l in open(os.path.join(tmp,'app.txt'),encoding='utf8',errors='replace').read().splitlines() if ('거절' in l or 'refused' in l) and not any(x in l for x in ('연결되지 않음','연결 끊김','not connected'))]; ck('예제에서 뜻밖의 거절 없음(드라이버가 죽어 있던 동안 제외)',not no,no[:5]); print('INFO 받은 이벤트 %d건, 종류 %d'%(len(ev),len({e for e,v in ev})))
 except Exception as e: import traceback; traceback.print_exc(file=sys.stdout); ck('시험 중단 '+repr(e),False)
@@ -120,4 +127,4 @@ finally:
     for p in (app,drv):
         if p and p.poll() is None: p.kill(); p.wait()
     out.close(); shutil.rmtree(tmp,ignore_errors=True)
-print('== interop_gem300: %d 통과, %d 실패'%(sum(res),len(res)-sum(res)),flush=True); os._exit(0 if all(res) else 1)
+print('== interop_gem300'+(' dll' if dll else '')+': %d 통과, %d 실패'%(sum(res),len(res)-sum(res)),flush=True); os._exit(0 if all(res) else 1)

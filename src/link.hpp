@@ -59,6 +59,7 @@ public:
     virtual void reply(const Message& m, int function, const Item& body) = 0;    // 그 사이 연결이 바뀌었으면 보내지 않는다
     virtual void sendError(int function, const Header& header) = 0;              // S9
     virtual void sendErrorFor(const Message& m, int function) = 0;
+    virtual void drain(int64) {}                                                 // 보내려고 줄 세워 둔 답이 나갈 때까지 정한 시간(ms) 안에서 기다린다. 바로 보내는 통신 방식이면 할 일이 없다
     virtual void stop() = 0;
 protected:
     void say(const std::string& s) { if (onLog) onLog(s); }
@@ -68,13 +69,15 @@ protected:
 
 struct HsmsSettings { bool active = false; std::string ip = "0.0.0.0"; int port = 5000, deviceId = 0; bool checkDeviceId = true; int t3 = 45000, t5 = 10000, t6 = 5000, t7 = 10000, t8 = 5000, linktest = 60000, sendTimeout = 15000; std::uint32_t maxBytes = 64 * 1024 * 1024; };
 struct SecsISettings { std::string port = "COM1"; int baud = 9600, deviceId = 0; bool checkDeviceId = true; int t1 = 500, t2 = 10000, t3 = 45000, t4 = 45000, retry = 3, reopen = 5000; std::size_t maxBytes = 7990000; }; // port: "COM1", 또는 직렬-이더넷 변환기용 "tcp:주소:포트"
-std::shared_ptr<SecsLink> makeHsms(const HsmsSettings& s);
-std::shared_ptr<SecsLink> makeSecsI(const SecsISettings& s);
+std::shared_ptr<SecsLink> makeHsms(const HsmsSettings& s, Threads& t);
+std::shared_ptr<SecsLink> makeSecsI(const SecsISettings& s, Threads& t);
 
-// ---- 소켓 ----
+// ---- 소켓. 장비 프로그램이 다른 프로그램을 실행할 때 물려주지 않는다. 물려주면 끝낸 뒤에도 그 프로그램이 꺼질 때까지 포트가 열려 있다 ----
 std::string socketError(int code);
-SOCKET connectTo(const std::string& ip, int port, int timeoutMs);               // 실패하면 Error
+SOCKET connectTo(const std::string& ip, int port, int timeoutMs, const std::atomic<bool>& stopping); // 실패하면 Error. stopping이 켜지면 바로 그만둔다
 SOCKET listenOn(const std::string& ip, int port, int& boundPort);
+SOCKET acceptFrom(SOCKET listener);                                          // 실패하면 INVALID_SOCKET
+void cutOff(SOCKET s);                                                       // 연결을 끊는다. 상대가 읽지 않아 막혀 있는 보내기도 바로 오류로 끝난다. 소켓을 닫지는 않는다
 bool waitReadable(SOCKET s, int ms);
 
 } // namespace gem

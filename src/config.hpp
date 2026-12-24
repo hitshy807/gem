@@ -69,10 +69,10 @@ struct SavedState
 /// 날짜별 로그. 쓰기는 별도 스레드에서 해서 통신을 늦추지 않는다.
 class FileLog
 {
-    Queue<std::string> q{ 50000 }; const std::string dir; const int days; const bool echo; std::atomic<int64> lost{ 0 }; std::thread th; void loop(); void clean();
+    Queue<std::string> q{ 50000 }; const std::string dir; const int days; const bool echo; std::atomic<int64> lost{ 0 }; std::string day; HANDLE file = INVALID_HANDLE_VALUE; Signal ended; std::thread th; void loop(); bool put(const std::string& s); void clean();
 public:
-    FileLog(const std::string& dir, int days, bool echo); ~FileLog() { stop(); }
-    void write(const std::string& s); void stop();
+    FileLog(const std::string& dir, int days, bool echo); ~FileLog() { stop(INFINITE); }
+    void write(const std::string& s); bool stop(int64 ms = 5000);  // stop: 남은 것을 쓰고 끝낸다. 디스크가 응답하지 않아 시간 안에 끝나지 않으면 false이고, 그때는 이 객체를 지우면 안 된다
 };
 
 } // namespace gem

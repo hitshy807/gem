@@ -14,5 +14,5 @@ config/log/
 config/data/
 config/recipe/
 # 실제 로그를 재생한 결과
-test/results_*/replay.txt
-test/results_*/codeclog.txt
+test/results_*/*replay.txt
+test/results_*/*codeclog.txt

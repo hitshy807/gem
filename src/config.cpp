@@ -98,18 +98,23 @@ void SavedState::save(const std::string& file) const
 // ---------------- 로그 ----------------
 FileLog::FileLog(const std::string& d, int n, bool e) : dir(d), days(n), echo(e) { makeFolders(dir); th = std::thread([this] { loop(); }); }
 void FileLog::write(const std::string& s) { if (!q.put(formatTime(localTicks(), "HH:mm:ss.fff ") + s)) lost++; }
-void FileLog::stop() { q.close(); if (th.joinable()) th.join(); }
+bool FileLog::stop(int64 ms) { q.close(); ended.set(); if (!th.joinable()) return true; if (WaitForSingleObject(th.native_handle(), (DWORD)ms) != WAIT_OBJECT_0) return false; th.join(); return true; }
+bool FileLog::put(const std::string& s)
+{
+    const std::string d = formatTime(localTicks(), "yyyyMMdd"); if (d != day || file == INVALID_HANDLE_VALUE) { if (file != INVALID_HANDLE_VALUE) CloseHandle(file); file = CreateFileW(wide(combine(dir, "GEM_" + d + ".log")).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0); if (day != d) clean(); day = d; }
+    DWORD k = 0; if (file == INVALID_HANDLE_VALUE) return false; if (WriteFile(file, s.data(), (DWORD)s.size(), &k, 0)) return true; CloseHandle(file); file = INVALID_HANDLE_VALUE; return false;
+}
 void FileLog::loop()
 {
-    std::string day, s; HANDLE h = INVALID_HANDLE_VALUE; std::string buf;
+    std::string s, buf; bool failed = false;
     while (q.take(s))
     {
-        const std::string d = formatTime(localTicks(), "yyyyMMdd"); if (d != day || h == INVALID_HANDLE_VALUE) { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); h = CreateFileW(wide(combine(dir, "GEM_" + d + ".log")).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0); if (day != d) clean(); day = d; }
         const int64 n = lost.exchange(0); if (n > 0) buf += "(로그 " + str(n) + "건 유실)\r\n"; buf += s + "\r\n";
         if (echo) { std::string e = s; if (e.size() > 300) { std::size_t k = 300; while (k > 0 && ((byte)e[k] & 0xC0) == 0x80) k--; e = e.substr(0, k) + " ..."; } std::fputs((e + "\n").c_str(), stdout); std::fflush(stdout); }
-        if (q.size() > 0 && buf.size() < 65536) continue; DWORD k = 0; if (h == INVALID_HANDLE_VALUE || !WriteFile(h, buf.data(), (DWORD)buf.size(), &k, 0)) { if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); h = INVALID_HANDLE_VALUE; } Sleep(200); if (buf.size() < 4000000) continue; } buf.clear(); // 디스크 문제로 통신을 멈추지 않는다. 쌓아 두었다가 다시 쓴다
+        if (q.size() > 0 && (buf.size() < 65536 || (failed && ended.isSet() && buf.size() < 4000000))) continue; // 끝내는 중에 쓰지 못하고 있으면 한 줄마다 다시 해 보지 않는다
+        failed = !put(buf); if (!failed || buf.size() >= 4000000) buf.clear(); if (failed) ended.wait(200); // 디스크 문제로 통신을 멈추지 않는다. 쌓아 두었다가 다시 쓴다
     }
-    if (h != INVALID_HANDLE_VALUE) { DWORD k; WriteFile(h, buf.data(), (DWORD)buf.size(), &k, 0); CloseHandle(h); }
+    if (!buf.empty()) put(buf); if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }
 void FileLog::clean()
 {

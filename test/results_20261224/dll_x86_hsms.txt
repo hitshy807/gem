@@ -1,0 +1,20 @@
+PASS T7: Select 없이 있으면 끊음  1089ms
+PASS Select 전 데이터는 Reject(이유 4)
+PASS Select
+PASS 두 번째 Select는 '이미 연결됨'
+PASS Linktest 응답
+PASS 모르는 제어 메시지는 Reject(이유 1)
+PASS 모르는 표현 방식은 Reject(이유 2)
+PASS 다른 장비 번호는 S9F1
+PASS 깨진 본문은 S9F7
+PASS 1바이트씩 나눠 보내도 처리
+PASS T8: 메시지 중간에 멈추면 끊음  1019ms
+PASS 상대가 Linktest에 답하지 않으면 끊음  2211ms
+PASS 너무 큰 메시지는 S9F11 후 끊음
+PASS 잘못된 길이면 끊음
+PASS Separate로 종료
+PASS 쓰레기 데이터 60회 뒤에도 정상 접속
+PASS 죽은 연결이 남아 있어도 새 서버가 곧 접속  1259ms
+PASS 장비가 먼저 접속하는 방식(active)
+== hsms: 18 통과, 0 실패, 7.4초
+exit 0

@@ -13,7 +13,7 @@ struct TcpWire : Wire
     SOCKET s; std::atomic<bool> closed{ false }; explicit TcpWire(SOCKET x) : s(x) { BOOL yes = TRUE; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char*)&yes, sizeof yes); DWORD t = 5000; setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (char*)&t, sizeof t); } ~TcpWire() { closesocket(s); } TcpWire(const TcpWire&) = delete; TcpWire& operator=(const TcpWire&) = delete;
     int read(byte* b, int n) override { if (closed) throw Error("포트 닫힘"); if (!waitReadable(s, 200)) return 0; int r = recv(s, (char*)b, n, 0); if (r > 0) return r; throw Error(r == 0 ? "상대가 연결을 닫음" : socketError(WSAGetLastError())); }
     void write(const byte* b, int n) override { while (n > 0) { int k = closed ? 0 : ::send(s, (const char*)b, n, 0); if (k <= 0) throw Error("쓰기 실패"); b += k; n -= k; } }
-    void close() override { if (!closed.exchange(true)) shutdown(s, SD_BOTH); }
+    void close() override { if (!closed.exchange(true)) cutOff(s); }
 };
 struct ComWire : Wire
 {
@@ -38,14 +38,14 @@ class SecsI : public SecsLink, public std::enable_shared_from_this<SecsI>
     struct Job { std::vector<std::string> blocks; std::size_t next = 0; std::atomic<bool> failed{ false }; Signal sent; };
     struct Part { std::string data; int block = 0; int64 at = 0; };
 
-    const SecsISettings cfg; std::mutex io; std::condition_variable moved; std::deque<byte> rx; std::deque<std::shared_ptr<Job> > tx; PendingTable pending; Queue<Message> inbox{ 20000 }; std::map<std::string, Part> parts;
+    const SecsISettings cfg; Threads& threads; std::mutex io; std::condition_variable moved; std::deque<byte> rx; std::deque<std::shared_ptr<Job> > tx; PendingTable pending; Queue<Message> inbox{ 20000 }; std::map<std::string, Part> parts;
     std::shared_ptr<Wire> wire; std::string last; int64 lastAt = 0; std::atomic<std::uint32_t> sys{ (std::uint32_t)GetTickCount64() & 0xFFFFF }; bool broken = true, faulted = false; std::atomic<bool> stopping{ false }; std::atomic<int> now{ (int)LinkState::NotConnected }; Signal stopped;
 
 public:
-    explicit SecsI(const SecsISettings& s) : cfg(s) {}
+    SecsI(const SecsISettings& s, Threads& t) : cfg(s), threads(t) {}
     LinkState state() override { return (LinkState)now.load(); }
     int boundPort() override { return 0; }
-    void start() override { auto me = shared_from_this(); background([me] { me->portLoop(); }); background([me] { me->dispatchLoop(); }); }
+    void start() override { auto me = shared_from_this(); threads.run([me] { me->portLoop(); }); threads.run([me] { me->dispatchLoop(); }); }
     Message request(int s, int f, const Item& body) override
     {
         if (state() != LinkState::Selected) throw RequestError(Fail::NotSelected, "연결되지 않음"); std::uint32_t id = ++sys; auto p = std::make_shared<Pending>(); p->stream = s; p->function = f; p->header = head(s, f, true, id); pending.add(id, p); struct Remove { PendingTable& t; std::uint32_t id; ~Remove() { t.remove(id); } } remove = { pending, id };
@@ -57,13 +57,14 @@ public:
     void reply(const Message& m, int function, const Item& body) override { if (m.wait) try { post(m.stream, function, false, m.system, body); } catch (const RequestError&) {} }
     void sendError(int function, const Header& h) override { s9(function, h); }
     void sendErrorFor(const Message& m, int function) override { s9(function, m.header); }
+    void drain(int64 ms) override { std::shared_ptr<Job> j; { std::lock_guard<std::mutex> l(io); if (tx.empty()) return; j = tx.back(); } j->sent.wait(ms); }
     void stop() override { if (stopping.exchange(true)) return; stopped.set(); breakWire(); inbox.close(); }
 
 private:
     // ---------------- 포트 ----------------
     std::shared_ptr<Wire> open()
     {
-        if (!same(cfg.port.substr(0, 4), "tcp:")) return std::make_shared<ComWire>(cfg.port, cfg.baud); auto a = split(cfg.port, ':'); int64 port; if (a.size() != 3 || !parseInt(a[2], port)) throw Error("tcp:주소:포트 형식이어야 합니다"); return std::make_shared<TcpWire>(connectTo(a[1], (int)port, 5000));
+        if (!same(cfg.port.substr(0, 4), "tcp:")) return std::make_shared<ComWire>(cfg.port, cfg.baud); auto a = split(cfg.port, ':'); int64 port; if (a.size() != 3 || !parseInt(a[2], port)) throw Error("tcp:주소:포트 형식이어야 합니다"); return std::make_shared<TcpWire>(connectTo(a[1], (int)port, 5000, stopping));
     }
     void portLoop()
     {
@@ -71,7 +72,8 @@ private:
         while (!stopping)
         {
             std::shared_ptr<Wire> w; try { w = open(); said.clear(); } catch (const std::exception& e) { if (said != e.what()) say("포트를 열 수 없음(" + cfg.port + "): " + e.what()); said = e.what(); if (stopped.wait(cfg.reopen)) return; continue; }
-            { std::lock_guard<std::mutex> l(io); rx.clear(); broken = false; wire = w; } last.clear(); parts.clear(); faulted = false; std::thread line([me] { me->lineLoop(); }); now = (int)LinkState::Selected; changed(LinkState::Selected, cfg.port); std::string why;
+            { std::lock_guard<std::mutex> l(io); if (stopping) return; rx.clear(); broken = false; wire = w; } // stop()이 이미 지나갔으면 이 포트를 닫아 줄 곳이 없다
+            last.clear(); parts.clear(); faulted = false; std::thread line([me] { me->lineLoop(); }); now = (int)LinkState::Selected; changed(LinkState::Selected, cfg.port); std::string why;
             try { byte b[512]; while (true) { int n = w->read(b, sizeof b); std::lock_guard<std::mutex> l(io); if (broken) throw Broken(); if (n > 0) { rx.insert(rx.end(), b, b + n); moved.notify_all(); } } } catch (const std::exception& e) { why = e.what(); }
             breakWire(); line.join(); dropAll(why); now = (int)LinkState::NotConnected; changed(LinkState::NotConnected, why); if (stopped.wait(1000)) return;
         }
@@ -159,6 +161,6 @@ private:
 
 } // namespace
 
-std::shared_ptr<SecsLink> makeSecsI(const SecsISettings& s) { return std::make_shared<SecsI>(s); }
+std::shared_ptr<SecsLink> makeSecsI(const SecsISettings& s, Threads& t) { return std::make_shared<SecsI>(s, t); }
 
 } // namespace gem

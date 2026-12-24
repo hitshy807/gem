@@ -1,4 +1,4 @@
-﻿/* 사용 예(C, GEM300): sample_gem300_c.exe [포트]    GemDriver 설정은 config\gem_config_gem300.json
+﻿/* 사용 예(C, GEM300): sample_gem300_c.exe [포트] 또는 sample_gem300_c_dll.exe [설정 파일]    설정은 config\gem_config_gem300.json
    로드포트 2개, 정렬기(ALIGNER), 스테이지(STAGE)가 있는 검사 장비를 흉내 낸다. 실제 장비에서는 load, unload, one_wafer 안을 센서·로봇 제어로 바꾸면 된다.
    시험용 입력은 서버의 글자 메시지(S10F3)로 받는다: "LOAD 1 CAR1 33133" = 1번 포트에 CAR1 도착(숫자는 칸별 상태, 3 = 기판 있음), "QUIT" = 끝 */
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -111,7 +111,13 @@ static void handle(const char *type, const char *json)
 
 int main(int argc, char **argv)
 {
-    Note *n; InitializeCriticalSection(&lock_); wake_ = CreateEvent(0, FALSE, FALSE, 0); g = gem_open(argc > 1 ? atoi(argv[1]) : 5100, on_gem, 0); if (!g || !wake_) return 2;
+    Note *n; char e[1024]; InitializeCriticalSection(&lock_); wake_ = CreateEvent(0, FALSE, FALSE, 0);
+#ifdef GEM_USE_DLL
+    g = gem_start(argc > 1 ? argv[1] : "config\\gem_config_gem300.json", on_gem, 0);     /* GemDriver.dll 방식 */
+#else
+    g = gem_open(argc > 1 ? atoi(argv[1]) : 5100, on_gem, 0);                             /* GemDriver.exe 방식 */
+#endif
+    if (!g) { gem_last_error(0, e, sizeof e); printf("start failed: %s\n", e); return 2; }
     while (!quit_) {
         EnterCriticalSection(&lock_); n = first_; if (n) { first_ = n->next; if (!first_) last_ = 0; } LeaveCriticalSection(&lock_);
         if (n) { handle(n->type, n->json); free(n->type); free(n->json); free(n); }

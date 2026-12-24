@@ -1,4 +1,4 @@
-// 시험할 GemDriver.exe를 실제로 띄우고, 상태를 물어보고, 끝내는 도구. 드라이버 안쪽은 들여다보지 않고 밖에서 보이는 것만 쓴다.
+// 시험할 GemDriver.exe(또는 GemDriver.dll을 부르는 껍데기 GemDllHost.exe)를 실제로 띄우고, 상태를 물어보고, 끝내는 도구. 드라이버 안쪽은 들여다보지 않고 밖에서 보이는 것만 쓴다.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,7 +15,8 @@ enum ControlState { EquipmentOffline = 1, AttemptOnline = 2, HostOffline = 3, On
 
 static partial class T
 {
-    static readonly string Bin = AppDomain.CurrentDomain.BaseDirectory, Exe = Path.Combine(Bin, "GemDriver.exe"), ConfigDir = Path.Combine(Bin, "..", "config");
+    static readonly string Bin = AppDomain.CurrentDomain.BaseDirectory, Tool = Path.Combine(Bin, "GemDriver.exe"), Exe = Path.Combine(Bin, Environment.GetEnvironmentVariable("GEMTEST_DRIVER") ?? "GemDriver.exe"), ConfigDir = Path.Combine(Bin, "..", "config"); // GEMTEST_DRIVER=x64\GemDllHost.exe 이면 같은 시험을 GemDriver.dll로 한다
+    static readonly bool Dll = Exe != Tool;
     static readonly HashSet<string> StatusVars = new HashSet<string> { "PortStateInfoList", "PortTransferStateList", "PortAssociationStateList", "PortReservationStateList", "PortAccessModeList", "CarrierLocationMatrix", "BufferCapacityList", "PRJobList", "PRJobIDList", "PRJobSpace", "CtrlJobQueue", "CtrlJobSpace", "EPTStateList" }; // 이벤트와 함께 나가지 않고 물을 때 답하는 변수
 
     /// <summary>한 번 실행하고 끝나는 명령. 끝난 코드와 출력한 글을 돌려준다.</summary>
@@ -23,7 +24,7 @@ static partial class T
     {
         var o = new StringBuilder(); using (var p = new Process { StartInfo = Info(args) }) { DataReceivedEventHandler add = (s, e) => { if (e.Data != null) lock (o) o.Append(e.Data).Append('\n'); }; p.OutputDataReceived += add; p.ErrorDataReceived += add; p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); if (!p.WaitForExit(20000)) { p.Kill(); throw new Exception("끝나지 않음: " + string.Join(" ", args)); } p.WaitForExit(); text = o.ToString().Trim(); return p.ExitCode; }
     }
-    static ProcessStartInfo Info(params string[] args) { return new ProcessStartInfo(Exe, string.Join(" ", args.Select(a => "\"" + a + "\""))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 }; }
+    static ProcessStartInfo Info(params string[] args) { return new ProcessStartInfo(args[0].StartsWith("--") ? Tool : Exe, string.Join(" ", args.Select(a => "\"" + a + "\""))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 }; }
     static GemConfig ReadConfig(string file) { return Json.Parse<GemConfig>(File.ReadAllText(file, Encoding.UTF8)); }
 
     /// <summary>드라이버가 답하는 상태</summary>

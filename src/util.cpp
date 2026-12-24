@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <process.h>
 
 namespace gem {
 
@@ -143,37 +144,57 @@ std::vector<std::string> listFiles(const std::string& dir, const std::string& pa
 }
 
 // ---------------- 스레드 ----------------
-std::function<void(const std::string&)> onThreadError;
-void background(const std::function<void()>& f) { std::thread([f] { try { f(); } catch (const std::exception& e) { if (onThreadError) onThreadError(e.what()); } }).detach(); }
+namespace { struct Task { std::function<void()> f; Threads* owner; }; }
+static unsigned __stdcall threadMain(void* p)
+{
+    std::unique_ptr<Task> t((Task*)p); try { t->f(); } catch (const std::exception& e) { if (t->owner->onError) t->owner->onError(e.what()); } return 0;
+}
+void Threads::run(const std::function<void()>& f)
+{
+    std::unique_ptr<Task> t(new Task{ f, this }); std::lock_guard<std::mutex> l(m);
+    if (!joining) v.erase(std::remove_if(v.begin(), v.end(), [](HANDLE x) { if (WaitForSingleObject(x, 0) != WAIT_OBJECT_0) return false; CloseHandle(x); return true; }), v.end()); // 이미 끝난 것은 치운다
+    v.reserve(v.size() + 1); const HANDLE h = (HANDLE)_beginthreadex(0, 1 << 20, threadMain, t.get(), STACK_SIZE_PARAM_IS_A_RESERVATION, 0); if (!h) throw Error("스레드를 만들 수 없음"); t.release(); v.push_back(h); // 스택 크기는 장비 프로그램의 설정과 상관없이 1MB로 한다
+}
+bool Threads::join(int64 ms, DWORD (*wait)(HANDLE, DWORD))
+{
+    const int64 until = monotonicMs() + ms;
+    while (true)
+    {
+        HANDLE h; { std::lock_guard<std::mutex> l(m); joining = true; if (v.empty()) return true; h = v.back(); } const DWORD left = (DWORD)std::max<int64>(0, until - monotonicMs()); if ((wait ? wait(h, left) : WaitForSingleObject(h, left)) != WAIT_OBJECT_0) return false; // 기다리는 동안 새로 생긴 스레드도 기다린다
+        std::lock_guard<std::mutex> l(m); v.erase(std::find(v.begin(), v.end(), h)); CloseHandle(h);
+    }
+}
+Threads::~Threads() { for (HANDLE h : v) CloseHandle(h); }
 bool Workers::run(const std::function<void()>& f)
 {
     {
-        std::lock_guard<std::mutex> l(s->m); if (s->closed || s->q.size() >= limit) return false; s->q.push_back(f); if (s->idle >= (int)s->q.size() || s->count >= max) { s->c.notify_one(); return true; } s->count++;
+        std::lock_guard<std::mutex> l(m); if (closed || q.size() >= limit) return false; q.push_back(f); if (idle >= (int)q.size() || count >= max) { c.notify_one(); return true; } count++;
     }
-    auto state = s; try { background([state] { state->loop(); }); } catch (const std::exception&) { std::lock_guard<std::mutex> l(s->m); s->count--; if (s->count == 0) { s->q.pop_back(); return false; } } return true;
+    try { threads.run([this] { loop(); }); } catch (const std::exception&) { std::lock_guard<std::mutex> l(m); count--; if (count == 0) { q.pop_back(); return false; } } return true;
 }
-void Workers::State::loop()
+void Workers::loop()
 {
     while (true)
     {
         std::function<void()> f; { std::unique_lock<std::mutex> l(m); while (q.empty() && !closed) { idle++; c.wait(l); idle--; } if (closed) return; f = std::move(q.front()); q.pop_front(); }
-        try { f(); } catch (const std::exception& e) { if (onThreadError) onThreadError(e.what()); }
+        try { f(); } catch (const std::exception& e) { if (threads.onError) threads.onError(e.what()); }
     }
 }
-Timers& timers() { static Timers* t = new Timers(); return *t; }
+void Workers::close() { std::deque<std::function<void()> > rest; { std::lock_guard<std::mutex> l(m); closed = true; rest.swap(q); } c.notify_all(); }
 int64 Timers::add(int64 ms, int64 every, const std::function<void()>& f)
 {
-    std::lock_guard<std::mutex> l(m); if (!started) { started = true; background([this] { loop(); }); } int64 id = ++last, at = monotonicMs() + ms; Job j = { every, f }; jobs[std::make_pair(at, id)] = j; due[id] = at; c.notify_one(); return id;
+    std::lock_guard<std::mutex> l(m); if (closed) return 0; if (!started) { threads.run([this] { loop(); }); started = true; } int64 id = ++last, at = monotonicMs() + ms; Job j = { every, f }; jobs[std::make_pair(at, id)] = j; due[id] = at; c.notify_one(); return id;
 }
 void Timers::cancel(int64 id) { std::lock_guard<std::mutex> l(m); auto i = due.find(id); if (i == due.end()) return; jobs.erase(std::make_pair(i->second, id)); due.erase(i); }
+void Timers::close() { std::map<std::pair<int64, int64>, Job> rest; { std::lock_guard<std::mutex> l(m); closed = true; rest.swap(jobs); due.clear(); } c.notify_all(); }
 void Timers::loop()
 {
     std::unique_lock<std::mutex> l(m);
-    while (true)
+    while (!closed)
     {
         if (jobs.empty()) { c.wait(l); continue; } auto i = jobs.begin(); int64 now = monotonicMs(), at = i->first.first, id = i->first.second; if (at > now) { c.wait_for(l, std::chrono::milliseconds(at - now)); continue; }
         Job j = i->second; jobs.erase(i); if (j.every > 0) { at += j.every; if (at < now) at = now; jobs[std::make_pair(at, id)] = j; due[id] = at; } else due.erase(id); // 늦어졌으면 밀린 횟수를 몰아서 부르지 않는다
-        l.unlock(); try { j.f(); } catch (const std::exception& e) { if (onThreadError) onThreadError(e.what()); } l.lock();
+        l.unlock(); try { j.f(); } catch (const std::exception& e) { if (threads.onError) threads.onError(e.what()); } l.lock();
     }
 }
 

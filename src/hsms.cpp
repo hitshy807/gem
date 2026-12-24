@@ -14,16 +14,19 @@ static void useSockets() { static Wsa w; (void)w; }
 std::string socketError(int code) { return system((DWORD)code); }
 bool waitReadable(SOCKET s, int ms) { fd_set r; FD_ZERO(&r); FD_SET(s, &r); timeval t = { ms / 1000, ms % 1000 * 1000 }; return select(0, &r, 0, 0, &t) != 0; } // 오류도 "읽을 것이 있음"으로 돌려주고 읽을 때 드러나게 한다
 static sockaddr_in address(const std::string& ip, int port) { useSockets(); sockaddr_in a; std::memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons((u_short)port); if (inet_pton(AF_INET, ip.c_str(), &a.sin_addr) != 1) throw Error("IP 주소가 아님: " + ip); return a; }
-SOCKET connectTo(const std::string& ip, int port, int ms)
+static SOCKET newSocket() { return WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, 0, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT); }
+SOCKET acceptFrom(SOCKET l) { const SOCKET s = accept(l, 0, 0); if (s != INVALID_SOCKET) SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0); return s; }
+void cutOff(SOCKET s) { shutdown(s, SD_BOTH); CancelIoEx((HANDLE)s, 0); } // shutdown만으로는 이미 막혀 있는 send가 돌아오지 않는다. 그 뒤에 시작한 send는 shutdown 때문에 바로 실패한다
+SOCKET connectTo(const std::string& ip, int port, int ms, const std::atomic<bool>& stopping)
 {
-    sockaddr_in a = address(ip, port); SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); if (s == INVALID_SOCKET) throw Error(socketError(WSAGetLastError())); u_long on = 1; ioctlsocket(s, FIONBIO, &on);
+    sockaddr_in a = address(ip, port); SOCKET s = newSocket(); if (s == INVALID_SOCKET) throw Error(socketError(WSAGetLastError())); u_long on = 1; ioctlsocket(s, FIONBIO, &on);
     int e = connect(s, (sockaddr*)&a, sizeof a) == 0 ? 0 : WSAGetLastError();
-    if (e == WSAEWOULDBLOCK) { fd_set w, x; FD_ZERO(&w); FD_SET(s, &w); FD_ZERO(&x); FD_SET(s, &x); timeval t = { ms / 1000, ms % 1000 * 1000 }; int n = select(0, 0, &w, &x, &t); if (n == 0) e = WSAETIMEDOUT; else { int len = sizeof e; e = 0; getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&e, &len); } }
+    if (e == WSAEWOULDBLOCK) { const int64 due = monotonicMs() + ms; int n = 0; while (n == 0 && !stopping && monotonicMs() < due) { fd_set w, x; FD_ZERO(&w); FD_SET(s, &w); FD_ZERO(&x); FD_SET(s, &x); timeval t = { 0, 100000 }; n = select(0, 0, &w, &x, &t); } if (n == 0) e = WSAETIMEDOUT; else { int len = sizeof e; e = 0; getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&e, &len); } }
     if (e != 0) { closesocket(s); throw Error(e == WSAETIMEDOUT ? "접속 시간 초과" : socketError(e)); } on = 0; ioctlsocket(s, FIONBIO, &on); return s;
 }
 SOCKET listenOn(const std::string& ip, int port, int& bound)
 {
-    sockaddr_in a = address(ip, port); SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); if (s == INVALID_SOCKET) throw Error(socketError(WSAGetLastError())); BOOL yes = TRUE; setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&yes, sizeof yes);
+    sockaddr_in a = address(ip, port); SOCKET s = newSocket(); if (s == INVALID_SOCKET) throw Error(socketError(WSAGetLastError())); BOOL yes = TRUE; setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&yes, sizeof yes);
     if (bind(s, (sockaddr*)&a, sizeof a) != 0 || listen(s, 16) != 0) { int e = WSAGetLastError(); closesocket(s); throw Error("포트 " + str(port) + "를 열 수 없음: " + socketError(e)); } int n = sizeof a; getsockname(s, (sockaddr*)&a, &n); bound = ntohs(a.sin_port); return s;
 }
 static std::string peerName(SOCKET s) { sockaddr_in a; int n = sizeof a; char b[64] = "?"; if (getpeername(s, (sockaddr*)&a, &n) != 0 || !inet_ntop(AF_INET, &a.sin_addr, b, sizeof b)) return "?"; return std::string(b) + ":" + str((int)ntohs(a.sin_port)); }
@@ -42,16 +45,16 @@ typedef std::shared_ptr<Link> LinkP;
 
 class Hsms : public SecsLink, public std::enable_shared_from_this<Hsms>
 {
-    const HsmsSettings cfg; PendingTable pending; Queue<Message> inbox{ 20000 }; std::mutex linkLock; LinkP link; std::atomic<std::uint32_t> sys{ (std::uint32_t)GetTickCount64() & 0xFFFFF }; std::atomic<bool> stopping{ false }; Signal stopped; SOCKET listener = INVALID_SOCKET; int bound = 0;
+    const HsmsSettings cfg; Threads& threads; PendingTable pending; Queue<Message> inbox{ 20000 }; std::mutex linkLock; LinkP link; std::atomic<std::uint32_t> sys{ (std::uint32_t)GetTickCount64() & 0xFFFFF }; std::atomic<bool> stopping{ false }; Signal stopped; SOCKET listener = INVALID_SOCKET; int bound = 0;
 
 public:
-    explicit Hsms(const HsmsSettings& s) : cfg(s), bound(s.port) {}
+    Hsms(const HsmsSettings& s, Threads& t) : cfg(s), threads(t), bound(s.port) {}
     LinkState state() override { LinkP l = current(); return !l ? LinkState::NotConnected : l->selected ? LinkState::Selected : LinkState::Connected; }
     int boundPort() override { return bound; }
     void start() override
     {
-        auto me = shared_from_this(); if (!cfg.active) { listener = listenOn(cfg.ip, cfg.port, bound); background([me] { me->acceptLoop(); }); } else { useSockets(); background([me] { me->connectLoop(); }); }
-        background([me] { me->monitorLoop(); }); background([me] { me->dispatchLoop(); });
+        auto me = shared_from_this(); if (!cfg.active) { listener = listenOn(cfg.ip, cfg.port, bound); threads.run([me] { me->acceptLoop(); }); } else { useSockets(); threads.run([me] { me->connectLoop(); }); }
+        threads.run([me] { me->monitorLoop(); }); threads.run([me] { me->dispatchLoop(); });
     }
     Message request(int s, int f, const Item& body) override
     {
@@ -67,7 +70,7 @@ public:
     void sendErrorFor(const Message& m, int function) override { LinkP l = std::static_pointer_cast<Link>(m.from); if (!l->closed) sendS9(l, function, m.header); }
     void stop() override
     {
-        if (stopping.exchange(true)) return; stopped.set(); LinkP l = current(); if (l) { if (l->selected) try { control(l, 9, 0, ++sys, 0xFFFF); } catch (const Error&) {} close(l, "프로그램 종료"); } inbox.close();
+        if (stopping.exchange(true)) return; stopped.set(); LinkP l = current(); if (l) { if (l->selected && l->sending.try_lock()) { l->sending.unlock(); DWORD t = 1000; setsockopt(l->sock, SOL_SOCKET, SO_SNDTIMEO, (char*)&t, sizeof t); try { control(l, 9, 0, ++sys, 0xFFFF); } catch (const Error&) {} } close(l, "프로그램 종료"); } inbox.close(); // 다른 스레드가 보내다 막혀 있으면 인사 없이 끊는다
     }
 
 private:
@@ -77,9 +80,9 @@ private:
         auto me = shared_from_this();
         while (!stopping)
         {
-            if (!waitReadable(listener, 200)) continue; SOCKET s = accept(listener, 0, 0); if (s == INVALID_SOCKET) { say("접속 대기 오류: " + socketError(WSAGetLastError())); if (stopped.wait(1000)) break; continue; }
+            if (!waitReadable(listener, 200)) continue; SOCKET s = acceptFrom(listener); if (s == INVALID_SOCKET) { say("접속 대기 오류: " + socketError(WSAGetLastError())); if (stopped.wait(1000)) break; continue; }
             LinkP cur = current(); if (cur) { say("추가 접속 거절(이미 연결됨): " + peerName(s)); cur->probe = true; closesocket(s); continue; } // 이미 연결 중이면 새 접속은 거절하고, 기존 연결이 살아 있는지 바로 확인한다
-            LinkP l = open(s); background([me, l] { me->receiveLoop(l); });
+            LinkP l = open(s); threads.run([me, l] { me->receiveLoop(l); });
         }
         closesocket(listener);
     }
@@ -87,7 +90,7 @@ private:
     {
         while (!stopping)
         {
-            try { LinkP l = open(connectTo(cfg.ip, cfg.port, cfg.t6)); std::uint32_t id = ++sys; { std::lock_guard<std::mutex> g(l->control); l->controlSys = id; l->controlDue = monotonicMs() + cfg.t6; } control(l, 1, 0, id, 0xFFFF); receiveLoop(l); }
+            try { LinkP l = open(connectTo(cfg.ip, cfg.port, cfg.t6, stopping)); std::uint32_t id = ++sys; { std::lock_guard<std::mutex> g(l->control); l->controlSys = id; l->controlDue = monotonicMs() + cfg.t6; } control(l, 1, 0, id, 0xFFFF); receiveLoop(l); }
             catch (const std::exception& e) { if (!stopping) say(std::string("접속 실패: ") + e.what()); }
             if (stopped.wait(cfg.t5)) return;
         }
@@ -98,14 +101,14 @@ private:
     }
     void close(const LinkP& l, const std::string& why)
     {
-        { std::lock_guard<std::mutex> g(linkLock); if (l->closed) return; l->closed = true; if (link == l) link = nullptr; } shutdown(l->sock, SD_BOTH); pending.failAll(l.get(), "연결 끊김: " + why); changed(LinkState::NotConnected, why);
+        { std::lock_guard<std::mutex> g(linkLock); if (l->closed) return; l->closed = true; if (link == l) link = nullptr; } cutOff(l->sock); pending.failAll(l.get(), "연결 끊김: " + why); changed(LinkState::NotConnected, why);
     }
     void readExact(Link& l, char* b, std::size_t n, bool idle) // 메시지 중간에서만 T8을 적용한다
     {
         int64 due = monotonicMs() + cfg.t8;
         while (n > 0)
         {
-            if (l.closed) throw Error("연결이 닫힘"); if (!waitReadable(l.sock, 200)) { if (!idle && monotonicMs() > due) throw Error("T8 시간 초과(메시지가 중간에 멈춤)"); continue; }
+            if (l.closed || stopping) throw Error("연결이 닫힘"); if (!waitReadable(l.sock, 200)) { if (!idle && monotonicMs() > due) throw Error("T8 시간 초과(메시지가 중간에 멈춤)"); continue; }
             int r = recv(l.sock, b, (int)std::min(n, (std::size_t)1 << 20), 0); if (r == 0) throw Error("상대가 연결을 닫음"); if (r < 0) throw Error(socketError(WSAGetLastError())); b += r; n -= r; idle = false; due = monotonicMs() + cfg.t8;
         }
     }
@@ -188,6 +191,6 @@ private:
 
 } // namespace
 
-std::shared_ptr<SecsLink> makeHsms(const HsmsSettings& s) { return std::make_shared<Hsms>(s); }
+std::shared_ptr<SecsLink> makeHsms(const HsmsSettings& s, Threads& t) { return std::make_shared<Hsms>(s, t); }
 
 } // namespace gem

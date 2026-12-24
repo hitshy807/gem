@@ -1,4 +1,4 @@
-﻿// 사용 예: sample.exe [포트]  — 장비 제어 프로그램이 해야 할 일을 그대로 보여 준다.
+﻿// 사용 예: sample_cpp.exe [포트 또는 설정 파일]  — 장비 제어 프로그램이 해야 할 일을 그대로 보여 준다. 포트를 주면 GemDriver.exe 에 붙고, 설정 파일을 주면 GemDriver.dll 로 이 프로그램 안에서 돌린다.
 #include "GemClient.h"
 #include <iostream>
 
@@ -18,7 +18,9 @@ int main(int argc, char** argv)
         else if (k == "terminal") { std::cout << "서버 메시지: " << e["text"].items[0].text << std::endl; if (e["text"].items[0].text == "QUIT") stop = true; }
         else if (k == "control") std::cout << "제어 상태: " << e["state"].text << std::endl;
     };
-    g.Start(argc > 1 ? atoi(argv[1]) : 5100);
+    const std::string a = argc > 1 ? argv[1] : "5100";
+    if (atoi(a.c_str()) > 0) g.Start(atoi(a.c_str()));                              // exe 방식
+    else { gem::Result s = g.Start(a); if (!s.ok) { std::cout << "시작 실패: " << s.error << std::endl; return 2; } }   // DLL 방식
     for (int i = 0; i < 600 && !stop; ++i) {
         if (i == 30) {
             gem::Result r = g.Set({ { 1101, "STRIP-001" }, { 6, "3" } }); std::cout << "값 설정 " << (r.ok ? "성공" : r.error) << std::endl;

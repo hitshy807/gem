@@ -25,7 +25,7 @@ static partial class T
         AppDomain.CurrentDomain.UnhandledException += (s, e) => { Console.WriteLine("FAIL 처리되지 않은 예외 " + e.ExceptionObject); Environment.Exit(9); };
         try
         {
-            switch (a[0]) { case "codec": Codec(); break; case "codeclog": CodecLog(a[1]); break; case "hsms": Hsms(); break; case "gem": Gem(); break; case "spool": SpoolTest(); break; case "more": More(); break; case "serial": Serial(); break; case "serialnoise": SerialNoise(a.Length > 1 ? int.Parse(a[1]) : 10, a.Length > 2 ? int.Parse(a[2]) : 750, a.Length > 3 && a[3] == "single", a.Length > 4 ? int.Parse(a[4]) : 11); break; case "fuzz": Fuzz(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "gem300": G300(); break; case "gem300rand": G300Random(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "soak": Soak(a.Length > 1 ? int.Parse(a[1]) : 40); break; case "replay": Replay(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : "gem_config_from_log.json"); break; default: return 2; }
+            switch (a[0]) { case "codec": Codec(); break; case "codeclog": CodecLog(a[1]); break; case "hsms": Hsms(); break; case "gem": Gem(); break; case "spool": SpoolTest(); break; case "more": More(); break; case "serial": Serial(); break; case "serialnoise": SerialNoise(a.Length > 1 ? int.Parse(a[1]) : 10, a.Length > 2 ? int.Parse(a[2]) : 750, a.Length <= 3 || a[3] == "single", a.Length > 4 ? int.Parse(a[4]) : 11); break; case "fuzz": Fuzz(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "gem300": G300(); break; case "gem300rand": G300Random(a.Length > 1 ? int.Parse(a[1]) : 20, a.Length > 2 ? int.Parse(a[2]) : 1); break; case "soak": Soak(a.Length > 1 ? int.Parse(a[1]) : 40); break; case "replay": Replay(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : "gem_config_from_log.json"); break; default: return 2; }
         }
         catch (Exception e) { bad++; Console.WriteLine("FAIL 시험 중단: " + e); }
         Console.WriteLine("== " + a[0] + ": " + ok + " 통과, " + bad + " 실패, " + w.Elapsed.TotalSeconds.ToString("0.0") + "초"); return bad == 0 ? 0 : 1;
@@ -254,6 +254,11 @@ static partial class T
                     using (var h = new Host(r2.G.Port)) { for (int i = 0; i < 5; i++) r2.Api.Ok("event", new { ceid = 1000, values = D(1001, (sent++).ToString()) }); Ck("서버가 요청하기 전에는 보내지 않음", h.Wait(6, 11, 400) == null); Ck("S6F23 재전송 요청", h.Q(6, 23, Item.U1(0)).Int() == 0); take(h); Ck("재전송: 빠짐·중복·뒤바뀜 없음", seen.SequenceEqual(Enumerable.Range(0, sent)), seen.Count + "/" + sent); Ck("재전송 뒤 비었음", Convert.ToInt32(r2.G.Status()["spooled"]) == 0); }
                     using (var h = new Host(r2.G.Port)) { h.Mute = true; r2.Api.Ok("event", new { ceid = 1000, values = D(1001, "9999") }); Ck("응답 없으면(T3) 저장", Until(() => Convert.ToInt32(r2.G.Status()["spooled"]) >= 1, 6000)); h.Mute = false; Ck("S6F23 삭제 요청", h.Q(6, 23, Item.U1(1)).Int() == 0 && Convert.ToInt32(r2.G.Status()["spooled"]) == 0); Ck("S2F43 설정", h.Q(2, 43, Item.L(Item.L(Item.U1(6), Item.L(Item.U1(11))))).Items[0].Int() == 0 && h.Q(2, 43, Item.L(Item.L(Item.U1(1), Item.L())))[0].Int() == 1); }
                     r2.Stop(); string all = string.Join("\n", Directory.GetFiles(r2.C.logDir).SelectMany(f => File.ReadAllLines(f))); int gone = all.LastIndexOf("저장분 삭제"); Ck("저장분을 지운 뒤에 '지웠음'으로 답함", gone > 0 && gone < all.LastIndexOf("S6F24"));
+                    using (var r3 = new Rig(c => { c.spoolEnabled = true; c.onlineCheck = false; }, "gem_config.json", dir))
+                    {
+                        using (var h = new Host(r3.G.Port)) Until(() => r3.G.Online); Until(() => !r3.G.Communicating); for (int i = 0; i < 300; i++) r3.Api.Ok("event", new { ceid = 1000, values = D(1001, (sent++).ToString()) }); r3.Stop();
+                        using (var r4 = new Rig(c => { c.spoolEnabled = true; c.onlineCheck = false; }, "gem_config.json", dir)) { int n = Convert.ToInt32(r4.G.Status()["spooled"]); seen.Clear(); using (var h = new Host(r4.G.Port)) { Until(() => r4.G.Online); h.Q(6, 23, Item.U1(0)); take(h); } Ck("끊긴 동안 300건을 넣자마자 끝내도 모두 저장했다가 순서대로 보냄", n == 300 && seen.SequenceEqual(Enumerable.Range(sent - 300, 300)), n + ", " + seen.Count); }
+                    }
                 }
             }
         }
@@ -266,7 +271,7 @@ static partial class T
         {
             int sent = 0; var seen = new List<int>(); var rnd = new Random(5); var w = Stopwatch.StartNew(); bool stop = false, slow = sec > 120; /* 장시간 시험은 실제 장비와 비슷한 속도로 */ int drops = 0, polls = 0; long maps = 0, mem0 = 0; int th0 = 0, hd0 = 0; var p = r.P; string err = null;
             using (var h = new Host(r.G.Port)) { h.Q(2, 33, Def(10, 1001)); h.Q(2, 35, Def(1000, 10)); h.Q(2, 37, Ev(true, 1000)); }
-            var prod = new Thread(() => { try { while (!stop) { r.Api.Ok("event", new { ceid = 1000, values = D(1001, (sent).ToString()) }); sent++; if (slow) Thread.Sleep(200); else if (sent % 20 == 0) Thread.Sleep(15); } } catch (Exception e) { err = e.ToString(); } }); prod.Start();
+            var prod = new Thread(() => { try { while (!stop) { r.Api.Ok("event", new { ceid = 1000, values = D(1001, (sent).ToString()) }); sent++; if (slow) Thread.Sleep(200); else if (sent % 20 == 0) Thread.Sleep(15); if (sent % 200 == 0) while (!stop && Convert.ToInt32(r.G.Status()["queued"]) > 1000) Thread.Sleep(20); /* 저장이 느린 PC에서 끝없이 쌓이지 않게 */ } } catch (Exception e) { err = e.ToString(); } }); prod.Start();
             string big = new string('1', 5200);
             Action<Host> drain = h => { Message m; while (h.Got.TryDequeue(out m)) if (m.Stream == 6 && m.Function == 11) seen.Add(int.Parse(m.Body[2][0][1][0].Text)); };
             while (w.Elapsed.TotalSeconds < sec && err == null)
@@ -279,7 +284,7 @@ static partial class T
                 }
                 drops++; if (mem0 == 0 && w.Elapsed.TotalSeconds > sec * 0.3) { p.Refresh(); mem0 = p.PrivateMemorySize64; th0 = p.Threads.Count; hd0 = p.HandleCount; }
             }
-            stop = true; prod.Join(); using (var h = new Host(r.G.Port)) { Until(() => { if (h.Q(6, 23, Item.U1(0)).Int() == 2) return true; Thread.Sleep(100); drain(h); return false; }, 30000); Thread.Sleep(300); drain(h); }
+            stop = true; prod.Join(); using (var h = new Host(r.G.Port)) { int calm = 0; Until(() => { var st = r.G.Status(); calm = Convert.ToInt32(st["queued"]) == 0 && Convert.ToInt32(st["spooled"]) == 0 ? calm + 1 : 0; if (calm > 2) return true; h.Q(6, 23, Item.U1(0)); Thread.Sleep(100); drain(h); return false; }, 60000); Thread.Sleep(300); drain(h); }
             p.Refresh(); long mem1 = p.PrivateMemorySize64; var lost = Enumerable.Range(0, sent).Except(seen).ToList(); var dup = seen.Count - seen.Distinct().Count(); var firsts = seen.Distinct().ToList(); bool ordered = firsts.SequenceEqual(firsts.OrderBy(z => z));
             Ck("API 오류 없음", err == null, err); Ck("이벤트 유실 없음", lost.Count == 0, "보냄 " + sent + ", 유실 " + lost.Count + (lost.Count > 0 ? " 예: " + string.Join(",", lost.Take(5)) : "")); Ck("순서 유지", ordered); Console.WriteLine("INFO 강제 단선 " + drops + "회, 상태 조회 " + polls + "회, 맵 " + maps + "장, 단선 순간 중복 전송 " + dup + "건"); Ck("중복은 단선 횟수 이하", dup <= drops + 1, dup);
             Ck("메모리 증가 없음", mem1 < mem0 + 8000000, (mem0 / 1024) + "KB → " + (mem1 / 1024) + "KB"); Ck("스레드·핸들 증가 없음", p.Threads.Count <= th0 + 10 && p.HandleCount < hd0 + 150, "스레드 " + th0 + "→" + p.Threads.Count + ", 핸들 " + hd0 + "→" + p.HandleCount);

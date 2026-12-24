@@ -1,0 +1,21 @@
+LIBRARY GemDriver
+EXPORTS
+    gem_start
+    gem_close
+    gem_connected
+    gem_last_error
+    gem_set
+    gem_event
+    gem_alarm
+    gem_reply
+    gem_answer
+    gem_online
+    gem_remote
+    gem_map_upload
+    gem_call
+    gem_cmd
+    gem_json_get
+    gem_json_int
+    gem_json_count
+    gem_json_call
+    gem_free

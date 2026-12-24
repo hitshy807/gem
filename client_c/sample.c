@@ -1,4 +1,5 @@
-﻿/* 사용 예(C): sample_c.exe [포트] */
+﻿/* 사용 예(C): sample_c.exe [포트]                GemDriver.exe 에 붙는 방식(gem_client.c 와 함께 컴파일)
+              sample_c_dll.exe [설정 파일]       GemDriver.dll 방식(GEM_USE_DLL 을 정의하고 GemDriver.lib 와 링크) */
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -27,8 +28,13 @@ static void on_gem(GemClient *g, const char *type, const char *json, void *user)
 
 int main(int argc, char **argv)
 {
-    GemValue v[2]; int i, r; char e[256]; GemClient *g = gem_open(argc > 1 ? atoi(argv[1]) : 5100, on_gem, 0);
-    if (!g) return 2;
+    GemValue v[2]; int i, r; char e[1024];
+#ifdef GEM_USE_DLL
+    GemClient *g = gem_start(argc > 1 ? argv[1] : "config\\gem_config.json", on_gem, 0);
+#else
+    GemClient *g = gem_open(argc > 1 ? atoi(argv[1]) : 5100, on_gem, 0);
+#endif
+    if (!g) { gem_last_error(0, e, sizeof e); printf("start failed: %s\n", e); return 2; }
     for (i = 0; i < 600 && !stop_; ++i) {
         if (i == 30) {
             v[0].id = 1101; v[0].value = "STRIP-001"; v[1].id = 6; v[1].value = "3";

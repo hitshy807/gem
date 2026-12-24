@@ -1,4 +1,6 @@
-﻿// GemDriver.exe 에 붙는 C++ 연결 코드. 헤더 하나만 포함하면 된다(MFC 가능, Visual Studio 2015 이상, 외부 라이브러리 없음).
+﻿// 장비 프로그램용 C++ 연결 코드. 헤더 하나만 포함하면 된다(MFC 가능, Visual Studio 2015 이상, 외부 라이브러리 없음). 두 가지 방식이 있고, 시작하는 줄만 다르다.
+//   g.Start("config\\gem_config.json");   DLL 방식: GemDriver.dll 을 실행 파일 옆에 둔다. GemDriver.exe 는 필요 없다.
+//   g.Start(5100);                         exe 방식: GemDriver.exe 를 따로 켜 둔다.
 // 주의: OnEvent 는 별도 스레드에서 불린다. 화면을 바꾸려면 PostMessage 로 넘길 것.
 #pragma once
 #ifndef NOMINMAX
@@ -22,6 +24,7 @@
 #include <utility>
 #include <vector>
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "user32.lib")
 
 namespace gem {
 
@@ -73,12 +76,27 @@ typedef std::map<long, std::string> Values;    // 변수 번호 → 값(UTF-8 �
 class Client {
 public:
     std::function<void(const Json&)> OnEvent;          // evt: hello, link, control, command, terminal, recipeReceived ...
-    std::function<void(bool)> OnConnected;             // GemDriver.exe 와의 연결 상태
+    std::function<void(bool)> OnConnected;             // GemDriver.exe 와의 연결 상태. DLL 방식은 시작할 때 true 한 번
     ~Client() { Stop(); }
 
-    // 한 번만 부르면 된다. 끊기면 1초마다 다시 붙는다.
-    void Start(int port = 5100) { if (run_) return; WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); run_ = true; th_ = std::thread([this, port] { Loop(port); }); }
-    void Stop() { if (!run_) return; run_ = false; CloseSock(); if (th_.joinable()) th_.join(); WSACleanup(); }
+    // DLL 방식. 드라이버를 이 프로그램 안에서 시작한다. ok가 false면 error에 이유가 있다. DLL은 이 프로그램과 비트 수(32/64)가 같아야 한다.
+    // 설정 파일이 상대 경로면 작업 폴더에서 찾고, 없으면 실행 파일 옆에서 찾는다. 프로그램을 끝내기 전에 Stop을 부른다.
+    Result Start(const std::string& configFile, const std::wstring& dll = L"GemDriver.dll") {
+        std::lock_guard<std::mutex> only(life_); Result r; if (run_) { r.error = Utf8(L"이미 시작했습니다"); return r; } HMODULE h = LoadLibraryW(dll.c_str()); // 한 번 불러온 DLL은 프로그램이 끝날 때까지 둔다
+        if (!h) { DWORD e = GetLastError(); r.error = Utf8(dll + (e == ERROR_BAD_EXE_FORMAT ? L" 의 비트 수가 이 프로그램과 다릅니다" : L" 을 불러올 수 없습니다") + L" (" + std::to_wstring(e) + L")"); return r; }
+        typedef void* (__cdecl* StartFn)(const char*, void(__cdecl*)(void*, const char*, const char*, void*), void*); typedef void (__cdecl* ErrorFn)(void*, char*, int); StartFn start = (StartFn)GetProcAddress(h, "gem_start"); ErrorFn why = (ErrorFn)GetProcAddress(h, "gem_last_error");
+        close_ = (CloseFn)GetProcAddress(h, "gem_close"); call_ = (CallFn)GetProcAddress(h, "gem_json_call"); free_ = (FreeFn)GetProcAddress(h, "gem_free"); if (!start || !why || !close_ || !call_ || !free_) { r.error = Utf8(dll + L" 이 다른 파일이거나 오래된 것입니다"); return r; }
+        run_ = true; void* d = start(configFile.c_str(), &Client::FromDll, this); if (!d) { char t[2048]; why(0, t, sizeof t); r.error = t; run_ = false; return r; } drv_ = d; r.ok = true; return r;
+    }
+    Result Start(const char* configFile) { return Start(std::string(configFile)); }
+    // exe 방식. 한 번만 부르면 된다. 끊기면 1초마다 다시 붙는다.
+    void Start(int port = 5100) { std::lock_guard<std::mutex> only(life_); if (run_) return; WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); run_ = true; th_ = std::thread([this, port] { Loop(port); }); }
+    // 다 끝나면 true. OnEvent 안에서 부르면 끝내지 않고 false. DLL 방식에서 OnEvent가 5초 넘게 돌아오지 않아도 끝내고 false인데, 이때는 OnEvent가 쓰는 것을 지우면 안 된다.
+    bool Stop() {
+        const DWORD me = GetCurrentThreadId(); if (me == evId_ || me == netId_) return false; std::lock_guard<std::mutex> only(life_); if (!run_) return true;
+        if (void* d = drv_) { const int r = close_(d); drv_ = 0; up_ = false; evId_ = 0; run_ = false; return r == 0; }
+        run_ = false; CloseSock(); if (th_.joinable()) { const HANDLE h = (HANDLE)th_.native_handle(); MSG m; while (MsgWaitForMultipleObjectsEx(1, &h, INFINITE, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1) PeekMessageW(&m, 0, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE); th_.join(); } evId_ = netId_ = 0; WSACleanup(); return true;   // OnEvent가 SendMessage로 이 스레드의 화면을 기다리고 있으면 처리해 준다
+    }
     bool Connected() const { return up_; }
 
     Result Event(long ceid, const Values& v = Values()) { return Call("\"cmd\":\"event\",\"ceid\":" + std::to_string(ceid) + ",\"values\":" + Obj(v)); }   // 값과 이벤트를 한 번에 보낸다
@@ -97,25 +115,33 @@ public:
     }
     // 그 밖의 명령. fields 예: "\"cmd\":\"recipes\""   (OnEvent 안에서 불러도 된다)
     Result Call(const std::string& fields, int timeoutMs = 5000) {
+        if (void* d = drv_) { Result r; Json j; if (char* a = call_(d, ("{" + fields + "}").c_str(), timeoutMs)) { Json::Parse(a, j); free_(a); } r.ok = j["ok"].True(); r.error = j["error"].text; r.value = j["result"]; return r; }
         long id = ++id_; auto w = std::make_shared<Wait>(); { std::lock_guard<std::mutex> g(m_); waits_[id] = w; }
         Result r; std::string line = "{\"id\":" + std::to_string(id) + "," + fields + "}\n";
-        if (!SendAll(line)) r.error = "GemDriver에 연결되지 않음";
-        else { std::unique_lock<std::mutex> g(m_); if (!cv_.wait_for(g, std::chrono::milliseconds(timeoutMs), [&] { return w->done; })) r.error = "응답 시간 초과"; else if (w->lost) r.error = "연결 끊김"; else { r.ok = w->v["ok"].True(); r.error = w->v["error"].text; r.value = w->v["result"]; } }
+        if (!SendAll(line)) r.error = Utf8(L"GemDriver에 연결되지 않음");
+        else { std::unique_lock<std::mutex> g(m_); if (!cv_.wait_for(g, std::chrono::milliseconds(timeoutMs), [&] { return w->done; })) r.error = Utf8(L"응답 시간 초과"); else if (w->lost) r.error = Utf8(L"연결 끊김"); else { r.ok = w->v["ok"].True(); r.error = w->v["error"].text; r.value = w->v["result"]; } }
         std::lock_guard<std::mutex> g(m_); waits_.erase(id); return r;
     }
 private:
+    typedef int (__cdecl* CloseFn)(void*); typedef char* (__cdecl* CallFn)(void*, const char*, int); typedef void (__cdecl* FreeFn)(char*); CloseFn close_ = 0; CallFn call_ = 0; FreeFn free_ = 0; std::atomic<void*> drv_{ 0 };   // DLL 방식에서 쓴다
+    static void __cdecl FromDll(void* d, const char* type, const char* json, void* user) {   // 한 스레드에서 차례로 불린다
+        Client* c = (Client*)user; c->evId_ = GetCurrentThreadId(); c->drv_ = d; if (std::string(type) == "connected") { c->up_ = true; const auto f = c->OnConnected; if (f) f(true); return; }
+        const auto f = c->OnEvent; Json e; if (f && Json::Parse(json, e)) f(e);   // 사본을 부른다. 오래 걸리는 사이에 이 객체가 지워져도, 돌고 있는 함수와 거기에 담긴 값은 남아 있다
+    }
     struct Wait { bool done = false, lost = false; Json v; };
+    std::mutex life_; std::atomic<DWORD> evId_{ 0 }, netId_{ 0 };   // life_: Start와 Stop을 한 번에 하나씩
     std::atomic<bool> run_{ false }, up_{ false }; std::atomic<long> id_{ 0 }; SOCKET s_ = INVALID_SOCKET; std::thread th_; std::mutex m_, sm_; std::condition_variable cv_; std::map<long, std::shared_ptr<Wait>> waits_;
     std::mutex em_; std::condition_variable ecv_; std::vector<Json> evq_;
     static std::string Obj(const Values& v) { std::string r = "{"; for (auto& k : v) r += (r.size() > 1 ? "," : "") + ("\"" + std::to_string(k.first) + "\":") + Json::Quote(k.second); return r + "}"; }
     void CloseSock() { std::lock_guard<std::mutex> g(sm_); if (s_ != INVALID_SOCKET) { shutdown(s_, SD_BOTH); closesocket(s_); s_ = INVALID_SOCKET; } }
     bool SendAll(const std::string& d) { std::lock_guard<std::mutex> g(sm_); if (s_ == INVALID_SOCKET) return false; size_t p = 0; while (p < d.size()) { int n = send(s_, d.data() + p, (int)std::min<size_t>(d.size() - p, 1 << 20), 0); if (n <= 0) return false; p += n; } return true; }
-    void Events() { for (;;) { Json e; { std::unique_lock<std::mutex> g(em_); ecv_.wait(g, [&] { return !evq_.empty(); }); e = evq_.front(); evq_.erase(evq_.begin()); } if (e.kind == Json::Null) return; if (OnEvent) OnEvent(e); } }
+    void Events() { evId_ = GetCurrentThreadId(); for (;;) { Json e; { std::unique_lock<std::mutex> g(em_); ecv_.wait(g, [&] { return !evq_.empty(); }); e = evq_.front(); evq_.erase(evq_.begin()); } if (e.kind == Json::Null) return; if (OnEvent) OnEvent(e); } }
     void Push(const Json& e) { { std::lock_guard<std::mutex> g(em_); evq_.push_back(e); } ecv_.notify_one(); }
     void Loop(int port) {
-        std::thread ev([this] { Events(); });
+        netId_ = GetCurrentThreadId(); std::thread ev([this] { Events(); });
         while (run_) {
-            SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons((u_short)port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); if (s != INVALID_SOCKET) SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0);   // 이 프로그램이 실행하는 다른 프로그램에 물려주지 않는다
+            sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons((u_short)port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             if (s != INVALID_SOCKET && connect(s, (sockaddr*)&a, sizeof a) == 0) {
                 BOOL y = 1; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char*)&y, sizeof y); { std::lock_guard<std::mutex> g(sm_); s_ = s; } up_ = true; if (OnConnected) OnConnected(true);
                 std::string buf; std::vector<char> t(65536); int n;

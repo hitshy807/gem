@@ -1,4 +1,4 @@
-﻿// 사용 예(C#, GEM300): sample_gem300_cs.exe [포트]    GemDriver 설정은 config\gem_config_gem300.json
+﻿// 사용 예(C#, GEM300): sample_gem300_cs.exe [포트 또는 설정 파일]    포트를 주면 GemDriver.exe 에 붙고, 설정 파일(config\gem_config_gem300.json)을 주면 GemDriver.dll 로 돌린다.
 // 로드포트 2개, 정렬기(ALIGNER), 스테이지(STAGE)가 있는 검사 장비를 흉내 낸다. 실제 장비에서는 Arrive, Unload, OneWafer 안을 센서·로봇 제어로 바꾸면 된다.
 // 시험용 입력은 서버의 글자 메시지(S10F3)로 받는다: "LOAD 1 CAR1 33133" = 1번 포트에 CAR1 도착(숫자는 칸별 상태, 3 = 기판 있음), "QUIT" = 끝
 using System;
@@ -85,12 +85,12 @@ sealed class Tool
             default: if (e.Data.ContainsKey("token")) g.Reply(e, 0); else Console.WriteLine(e.Type); break;      // 그 밖의 물음은 수락
         }
     }
-    public int Run(int p)
+    public int Run(string a)
     {
         g.Received += delegate(GemEvent e) { lock (q) q.Enqueue(e); wake.Set(); };             // 알려 준 일은 쌓아 두기만 하고, 장비 동작은 아래 한 곳에서 차례로 한다
-        g.Start(p);
+        int p; if (int.TryParse(a, out p)) g.Start(p); else { GemResult s = g.Start(a); if (!s.Ok) { Console.WriteLine("시작 실패: " + s.Error); return 2; } }
         while (!quit) { GemEvent e = null; lock (q) if (q.Count > 0) e = q.Dequeue(); if (e != null) Handle(e); else if (Busy) Step(); else wake.WaitOne(200); }
         g.Dispose(); return 0;
     }
-    static int Main(string[] a) { Console.OutputEncoding = Encoding.UTF8; return new Tool().Run(a.Length > 0 ? int.Parse(a[0]) : 5100); }
+    static int Main(string[] a) { Console.OutputEncoding = Encoding.UTF8; return new Tool().Run(a.Length > 0 ? a[0] : "5100"); }
 }

@@ -34,17 +34,17 @@ int wmain(int argc, wchar_t** argv)
     {
         HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName.c_str()); if (!e) return complain("실행 중이 아닙니다.", 4); SetEvent(e); CloseHandle(e); for (int i = 0; i < 100; i++) { Sleep(100); HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, mutexName.c_str()); if (!h) { out("끝냈습니다."); return 0; } CloseHandle(h); } return complain("10초 안에 끝나지 않았습니다.", 5);
     }
-    CreateMutexW(0, TRUE, mutexName.c_str()); if (GetLastError() == ERROR_ALREADY_EXISTS) return complain("이미 실행 중입니다.", 3);
+    if (!CreateMutexW(0, TRUE, mutexName.c_str()) || GetLastError() == ERROR_ALREADY_EXISTS) return complain("이미 실행 중입니다.", 3); // 0이면 관리자 권한으로 돌고 있는 것
     quitEvent = CreateEventW(0, TRUE, FALSE, eventName.c_str()); int code = 0;
     try
     {
-        FileLog log(c->logDir, c->logDays, true); theLog = &log; onThreadError = [&log](const std::string& s) { log.write("스레드 오류: " + s); }; SetUnhandledExceptionFilter(onCrash); std::set_terminate([] { if (theLog) { theLog->write("치명적 오류: 처리되지 않은 예외"); theLog->stop(); } ExitProcess(9); });
+        FileLog log(c->logDir, c->logDays, true); theLog = &log; Threads* threads = new Threads(); threads->onError = [&log](const std::string& s) { log.write("스레드 오류: " + s); }; SetUnhandledExceptionFilter(onCrash); std::set_terminate([] { if (theLog) { theLog->write("치명적 오류: 처리되지 않은 예외"); theLog->stop(); } ExitProcess(9); });
         try
         {
-            // 두 객체는 일부러 지우지 않는다. 끝낼 때 다른 스레드가 아직 쓰고 있을 수 있고, 프로그램이 끝나면 함께 사라진다
-            Equipment* eq = new Equipment(c, log); Gateway* gw = new Gateway(*eq, c->apiPort, log); SetConsoleCtrlHandler(onConsole, TRUE); eq->start(); gw->start();
+            // 이 객체들은 일부러 지우지 않는다. 끝낼 때 다른 스레드가 아직 쓰고 있을 수 있고, 프로그램이 끝나면 함께 사라진다
+            Equipment* eq = new Equipment(c, log, *threads); Api* api = new Api(*eq, log, *threads); Gateway* gw = new Gateway(*api, c->apiPort, log, *threads); SetConsoleCtrlHandler(onConsole, TRUE); eq->start(); gw->start();
             log.write("시작: 서버용 " + (c->transport == "secs1" ? "직렬 " + c->comPort + " " + str(c->baud) + "bps" : "포트 " + str(eq->port()) + " (" + c->mode + ")") + (c->gem300.enabled ? ", GEM300 사용" : "") + ", 장비 프로그램용 포트 " + str(gw->port()) + ". 끝내려면 Ctrl+C");
-            WaitForSingleObject(quitEvent, INFINITE); log.write("종료"); gw->stop(); eq->stop();
+            WaitForSingleObject(quitEvent, INFINITE); log.write("종료"); gw->stop(); eq->flush(2000); api->stop(); eq->stop(); threads->join(1500);
         }
         catch (const std::exception& e) { log.write(std::string("시작 실패: ") + e.what()); code = 1; }
         log.stop(); theLog = 0; finished.set(); std::fflush(stdout); ExitProcess((UINT)code); // 남은 스레드를 기다리지 않고 끝낸다
