@@ -1,5 +1,5 @@
 @echo off
-rem run_all.cmd  Runs every self test that needs only this folder: GemDriver.exe first, then GemDriver.dll 64-bit and 32-bit (about 14 minutes)
+rem run_all.cmd  Runs every self test that needs only this folder: GemDriver.exe first, then GemDriver.dll 64-bit and 32-bit (about 16 minutes)
 cd /d "%~dp0.."
 set BAD=0
 set GEMTEST_DRIVER=
