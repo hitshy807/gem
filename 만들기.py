@@ -1,5 +1,5 @@
 # 문서를 고친 뒤에 python 만들기.py. 코드 브랜치(main)의 xgem/api.txt로 API문서.md의 함수 목록을 채우고, .md 파일마다 html 폴더에 같은 내용의 HTML을 만든다
-import html, io, os, re, subprocess
+import base64, html, io, os, re, subprocess
 
 here = os.path.dirname(os.path.abspath(__file__)); DOCS = ['사용설명서', 'API문서', '시험결과']
 
@@ -33,11 +33,14 @@ def fill():
 
 # ---------------- .md를 .html로. 이 문서들에 쓰는 문법만 안다 ----------------
 def anchor(s): return re.sub(r'[^\w\- ]', '', re.sub(r'[`*]', '', s).strip().lower()).replace(' ', '-') # GitHub과 같은 규칙
+def picture(path, alt): # 그림을 HTML 안에 넣는다. 파일 하나만 보내도 그림이 보인다
+    f = os.path.join(here, path); src = 'data:image/png;base64,' + base64.b64encode(open(f, 'rb').read()).decode() if os.path.exists(f) else '../' + path; return '<img src="%s" alt="%s">' % (src, alt)
+
 def inline(s):
     keep = []
     def hold(x): keep.append(x); return '\0%d\0' % (len(keep) - 1)
     s = re.sub(r'`([^`]+)`', lambda m: hold('<code>%s</code>' % html.escape(m[1], False)), s); s = html.escape(s, False).replace(r'\_', '_').replace(r'\*', '\1')
-    s = re.sub(r'!\[([^\]]*)\]\(([^)]+)\)', lambda m: hold('<img src="../%s" alt="%s">' % (m[2], m[1])), s)
+    s = re.sub(r'!\[([^\]]*)\]\(([^)]+)\)', lambda m: hold(picture(m[2], m[1])), s)
     s = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', lambda m: '<a href="%s">%s</a>' % (re.sub(r'\.md(?=#|$)', '.html', m[2]), m[1]), s); s = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', s).replace('\1', '*')
     while '\0' in s: s = re.sub('\0(\\d+)\0', lambda m: keep[int(m[1])], s)
     return s
