@@ -23,13 +23,16 @@
 | 적은 것 | 뜻 |
 |---|---|
 | 필수 | 값을 꼭 넣음 |
-| 선택 | 빈 글자나 0, 빈 배열로 둘 수 있음 |
+| 선택 | 빈 글자나 0, `NULL`로 둘 수 있음 |
 | 쓰지 않음 | 드라이버가 쓰지 않음. XGEM과 자리를 맞추려고 있는 인자라, 자리는 채워야 함 |
 
-- 함수는 모두 `long`을 돌려줍니다. 0이면 성공, 음수면 실패입니다. 실패한 까닭은 `LastError`(VC++은 `LastError()`)에 글로 나옵니다.
-- 예시는 C#이고, `gem`은 `XGemNet`으로 만든 개체입니다. 예시의 번호(변수 1001, 이벤트 1000 등)는 기본 설정 파일 `config\gem_config.json`에 있는 것입니다.
-- `ref`가 붙은 인자는 값을 돌려받습니다. VC++에서는 배열과 돌려받는 값이 포인터입니다(`long[]` → `long*`, `ref string` → `CString*`).
-- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`, `STSRsp…`는 서버의 요청에 답하는 함수입니다. 이벤트로 받은 `msg`를 그대로 넣습니다.
+- 예시는 MFC입니다. `CMyDlg`는 장비 프로그램의 대화상자이고, 그 안에 `CXGem m_XGem;`이 있습니다. 넣는 방법은 [사용설명서 2번](사용설명서.md#2-내-프로그램에-넣기)에 있습니다.
+- 함수는 모두 `long`을 돌려줍니다. 0이면 성공, 음수면 실패입니다. 실패한 까닭은 `m_XGem.LastError()`에 글로 나옵니다.
+- `const`가 없는 포인터(`long*`, `CString*`)는 값을 돌려받는 자리입니다. 배열이면 개수만큼 자리를 만들어 놓고 부릅니다.
+- 이벤트로 받은 배열은 그 함수가 끝나면 지워집니다. 나중에 쓸 값은 복사해 둡니다.
+- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`, `STSRsp…`는 서버의 요청에 답하는 함수입니다. 이벤트로 받은 `nMsgId`를 그대로 넣습니다.
+- 예시의 번호(변수 1001, 이벤트 1000 등)는 기본 설정 파일 `config\gem_config.json`에 있는 것입니다.
+- C#과 VB.NET도 함수 이름과 인자 순서가 같습니다. 글자는 `string`, 배열은 `long[]`과 `string[]`, 돌려받는 값은 `ref`입니다.
 
 ## 2. 함수와 이벤트 목록
 
@@ -183,7 +186,7 @@
 | [`CloseGEMObject`](API/07-메시지-직접-만들기.md#closegemobject) | `OpenGEMObject`로 연 것을 닫습니다. |
 | [`OnSECSMessageReceived`](API/07-메시지-직접-만들기.md#onsecsmessagereceived) | 직접 처리하기로 한 메시지가 옴. 또는 `SendSECSMessage`로 물은 것의 답 |
 | [`OnGEMSecondaryMsgReceived`](API/07-메시지-직접-만들기.md#ongemsecondarymsgreceived) | 지원하지 않습니다. 이 이벤트는 오지 않습니다 |
-| [`SetStringItem` 등 26개](API/07-메시지-직접-만들기.md#값-넣고-읽기) | 메시지에 값 하나를 넣거나 읽습니다 |
+| [`SetStringItem` 등 28개](API/07-메시지-직접-만들기.md#값-넣고-읽기) | 메시지에 값 하나를 넣거나 읽습니다 |
 
 ### 가동 상태(E116)
 
@@ -434,7 +437,7 @@
 | `GEMRspChangeECV` | 0 받아들임, 1 없는 번호, 2 지금 못 함, 3 범위를 벗어남 |
 | `GEMRspPPLoadInquire` | 0 보내도 됨, 1 이미 있음, 2 자리 없음, 3 이름이 틀림, 4 지금 바쁨, 5 받지 않음 |
 | `GEMRspPPSend`, `GEMRspPPDelete` | 0 받아들임, 1 허락하지 않음, 2 길이가 틀림, 3 자리 없음, 4 없는 레시피, 5 지원하지 않는 방식 |
-| `CMSRsp…`의 `result` | 0 받아들임, 그 밖은 거절 |
+| `CMSRsp…`의 `nResult` | 0 받아들임, 그 밖은 거절 |
 | `PJRspVerify`, `CJRspVerify` | **0이 받아들임** |
 | `PJRspCommand`, `CJRspCommand`, `PJRspSet…` | **1이 받아들임**. 위와 반대이고 XGEM과 같음 |
 

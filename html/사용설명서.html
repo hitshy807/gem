@@ -21,10 +21,10 @@ pre { margin: 0; padding: 12px 14px; background: var(--head); border-radius: 6px
 .w { white-space: nowrap; }
 .wide { max-width: 1240px; grid-template-columns: 250px minmax(0, 1fr); align-items: start; } .wide > h1 { grid-column: 1 / -1; } .main { display: grid; gap: 16px; min-width: 0; }
 .side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 8px 4px 24px 0; display: grid; gap: 2px; align-content: start; font-size: 14px; } .side a { display: block; padding: 3px 8px; border-radius: 4px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; } .side a:hover { background: var(--line); } .side details a { padding-left: 20px; font: 12.5px/1.5 Consolas, "D2Coding", monospace; } .side summary { padding: 3px 8px; cursor: pointer; } .side input { font: inherit; padding: 6px 8px; margin-bottom: 6px; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); } .side [hidden] { display: none; }
-.args td:nth-child(1), .codes td:nth-child(1) { width: 150px; } .args td:nth-child(2) { width: 90px; } .args th:nth-child(3) { white-space: nowrap; } .args td:nth-child(1) code { white-space: nowrap; }
+.args td:nth-child(1), .codes td:nth-child(1) { width: 150px; } .args td:nth-child(2) { width: 128px; white-space: nowrap; } .args th:nth-child(3) { white-space: nowrap; } .args td:nth-child(1) code { white-space: nowrap; }
 .item h3 { margin: 0; font: 700 18px/1.4 Consolas, "D2Coding", monospace; } .item, .main > section { scroll-margin-top: 12px; }
 @media (max-width: 900px) { .wide { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 50vh; } }
-@media (max-width: 600px) { .w { white-space: normal; } table { font-size: 14px; } th, td { padding: 7px 6px; } .api td { display: block; width: auto !important; } .api td:first-child { border-bottom: 0; padding-bottom: 0; } .api td:last-child { padding-top: 2px; } .api thead { display: none; } }
+@media (max-width: 600px) { .w { white-space: normal; } .args { min-width: 600px; } table { font-size: 14px; } th, td { padding: 7px 6px; } .api td { display: block; width: auto !important; } .api td:first-child { border-bottom: 0; padding-bottom: 0; } .api td:last-child { padding-top: 2px; } .api thead { display: none; } }
 @page { size: A4; margin: 12mm 14mm; }
 @media print { .side { display: none; } body { background: #fff; font-size: 10pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .page { max-width: none; padding: 0; display: block; } section { display: block; padding: 10px 14px; margin-top: 9px; } section > * + * { margin-top: 7px; } h1 { font-size: 22px; } h3 { font-size: 11.5pt; } ul, ol { gap: 4px; } table, .api, .nums { font-size: 9pt; } th, td { padding: 4px 8px; } pre { font-size: 8.8pt; padding: 7px 10px; white-space: pre-wrap; } a { color: inherit; text-decoration: none; } img { max-width: 110mm; } }
 </style>
@@ -54,8 +54,18 @@ cmd START LOTID=LOT-1</pre></li><li>예제가 명령을 받아들이고 이벤�
 </section>
 <section>
 <h2 id="2-내-프로그램에-넣기">2. 내 프로그램에 넣기</h2>
-<div class="scroll"><table><thead><tr><th>언어</th><th>프로젝트에 넣을 것</th><th>예제</th></tr></thead><tbody><tr><td>C#, VB.NET</td><td><code class="w">bin\x64\XGemNet.dll</code> 참조 추가</td><td><code class="w">xgem\sample\SampleCs.cs</code>, <code class="w">SampleVb.vb</code></td></tr><tr><td>VC++ (MFC)</td><td><code class="w">xgem\XGem.h</code></td><td><code class="w">xgem\sample\SampleMfc.cpp</code></td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>언어</th><th>프로젝트에 넣을 것</th><th>예제</th></tr></thead><tbody><tr><td>VC++ (MFC)</td><td><code class="w">xgem\XGem.h</code></td><td><code class="w">xgem\sample\SampleMfc.cpp</code></td></tr><tr><td>C#, VB.NET</td><td><code class="w">bin\x64\XGemNet.dll</code> 참조 추가</td><td><code class="w">xgem\sample\SampleCs.cs</code>, <code class="w">SampleVb.vb</code></td></tr></tbody></table></div>
 <p>어느 언어든 <code>bin\x64\GemDriver.dll</code>을 실행 파일 옆에 둡니다. 장비 프로그램이 32비트면 둘 다 <code>bin\x86</code>의 것을 씁니다. 다른 설치나 라이선스 키는 없습니다.</p>
+<h3 id="xgem을-쓰던-vcmfc-프로그램">XGEM을 쓰던 VC++(MFC) 프로그램</h3>
+<ol><li>프로젝트의 <code>XGem.h</code>를 새 파일로 바꿉니다. <code>XGem.cpp</code>가 있으면 프로젝트에서 뺍니다.</li><li>대화상자에서 XGEM 컨트롤을 지웁니다.</li><li><code>ON_EVENT</code> 줄을 아래처럼 바꿉니다. 이벤트마다 한 줄이고, <code>Initialize</code>보다 먼저 부릅니다. 이벤트를 받는 함수는 그대로 둡니다.</li></ol>
+<pre><s>#include "xgemlib.h"</s>
+#include "XGem.h"
+CXGem m_XGem;
+
+<s>DDX_Control(pDX, IDC_EXGEMCTRL1, m_XGem);</s>
+
+<s>ON_EVENT(CMyDlg, IDC_EXGEMCTRL1, 번호, OnGEMReqRemoteCommandExgemctrl1, VTS_...)</s>
+<ins>m_XGem.OnGEMReqRemoteCommand(this, &amp;CMyDlg::OnGEMReqRemoteCommandExgemctrl1);</ins></pre>
 <h3 id="xgem을-쓰던-c-프로그램">XGEM을 쓰던 C# 프로그램</h3>
 <p>빨간 줄을 지우고 초록 줄을 넣습니다. 나머지는 그대로 둡니다.</p>
 <pre><s>using GEM_XGem300Pro;</s>
@@ -71,53 +81,81 @@ m_XGem.Initialize("Eq.cfg");</pre>
 <ins>Imports XGem300ProNet = GEM_XGem.XGemNet</ins>
 
 Private WithEvents m_XGem As New XGem300ProNet()</pre>
-<h3 id="xgem을-쓰던-vcmfc-프로그램">XGEM을 쓰던 VC++(MFC) 프로그램</h3>
-<ol><li>프로젝트의 <code>XGem.h</code>를 새 파일로 바꿉니다. <code>XGem.cpp</code>가 있으면 프로젝트에서 뺍니다.</li><li>대화상자에서 XGEM 컨트롤을 지웁니다.</li><li><code>ON_EVENT</code> 줄을 아래처럼 바꿉니다. 이벤트마다 한 줄이고, <code>Initialize</code>보다 먼저 부릅니다. 이벤트를 받는 함수는 그대로 둡니다.</li></ol>
-<pre><s>#include "xgemlib.h"</s>
-#include "XGem.h"
-CXGem m_XGem;
-
-<s>DDX_Control(pDX, IDC_EXGEMCTRL1, m_XGem);</s>
-
-<s>ON_EVENT(CMyDlg, IDC_EXGEMCTRL1, 번호, OnGEMReqRemoteCommandExgemctrl1, VTS_...)</s>
-<ins>m_XGem.OnGEMReqRemoteCommand(this, &amp;CMyDlg::OnGEMReqRemoteCommandExgemctrl1);</ins></pre>
 <h3 id="새로-만드는-프로그램">새로 만드는 프로그램</h3>
-<p>가장 짧은 C# 프로그램입니다. 서버가 <code>START</code>를 보내면 LOT 번호를 담아 이벤트를 보고합니다. 실행 파일 옆에 <code>gem_config.json</code>을 두고, 1번의 모의 서버로 시험해 보세요.</p>
-<pre>using System;
-using GEM_XGem;
+<p>가장 짧은 MFC 대화상자입니다. 서버가 <code>START</code>를 보내면 LOT 번호를 담아 이벤트를 보고합니다. 실행 파일 옆에 <code>gem_config.json</code>을 두고, 1번의 모의 서버로 시험해 보세요.</p>
+<p><code>MyDlg.h</code></p>
+<pre>#include "XGem.h"
 
-class Program
+class CMyDlg : public CDialogEx
 {
-    static readonly XGemNet gem = new XGemNet();
+public:
+    CMyDlg(CWnd* pParent = NULL);
+    enum { IDD = IDD_MY_DIALOG };
 
-    static void Main()
-    {
-        // 드라이버가 켜지면(4) 통신을 시작한다. 제어 상태 5는 온라인 Remote
-        gem.OnXGemStateEvent += state =&gt;
-        {
-            if (state == 4 &amp;&amp; gem.GEMSetEstablish(1) != 0) Console.WriteLine(gem.LastError);
-        };
-        gem.OnGEMControlStateChanged += state =&gt; Console.WriteLine("제어 상태 " + state);
-        gem.OnGEMReqRemoteCommand += OnCommand;
+protected:
+    CXGem m_XGem;
 
-        if (gem.Initialize("gem_config.json") != 0 || gem.Start() != 0)
-        {
-            Console.WriteLine(gem.LastError);
-            return;
-        }
-        Console.WriteLine("끝내려면 Enter를 누르세요.");
-        Console.ReadLine();
-        gem.Stop();
-        gem.Close();
-    }
+    virtual BOOL OnInitDialog();
+    afx_msg void OnDestroy();
+    DECLARE_MESSAGE_MAP()
 
-    static void OnCommand(long msg, string command, long count, string[] names, string[] values)
-    {
-        gem.GEMRspRemoteCommand(msg, command, 0, count, names, new long[count]); // 0 = 받아들임
-        if (command != "START" || count == 0) return;
-        gem.GEMSetVariable(1, new long[] { 1001 }, new string[] { values[0] }); // 1001 = LotId
-        gem.GEMSetEvent(1000); // 1000 = LotStart
-    }
+    void OnXGemStateEvent(long nState);
+    void OnGEMControlStateChanged(long nState);
+    void OnGEMReqRemoteCommand(long nMsgId, CString strCommand, long nCount,
+        CString* pstrNames, CString* pstrValues);
+};</pre>
+<p><code>MyDlg.cpp</code></p>
+<pre>BEGIN_MESSAGE_MAP(CMyDlg, CDialogEx)
+    ON_WM_DESTROY()
+END_MESSAGE_MAP()
+
+CMyDlg::CMyDlg(CWnd* pParent)
+    : CDialogEx(CMyDlg::IDD, pParent)
+{
+}
+
+BOOL CMyDlg::OnInitDialog()
+{
+    CDialogEx::OnInitDialog();
+
+    // 받을 이벤트를 Initialize보다 먼저 잇는다
+    m_XGem.OnXGemStateEvent(this, &amp;CMyDlg::OnXGemStateEvent);
+    m_XGem.OnGEMControlStateChanged(this, &amp;CMyDlg::OnGEMControlStateChanged);
+    m_XGem.OnGEMReqRemoteCommand(this, &amp;CMyDlg::OnGEMReqRemoteCommand);
+
+    if (m_XGem.Initialize(_T("gem_config.json")) != 0 || m_XGem.Start() != 0)
+        AfxMessageBox(CString(m_XGem.LastError().c_str()));
+    return TRUE;
+}
+
+void CMyDlg::OnDestroy()
+{
+    m_XGem.Stop();
+    m_XGem.Close();
+    CDialogEx::OnDestroy();
+}
+
+void CMyDlg::OnXGemStateEvent(long nState)
+{
+    if (nState == 4)                            // 드라이버가 켜지면 통신을 시작한다
+        m_XGem.GEMSetEstablish(1);
+}
+
+void CMyDlg::OnGEMControlStateChanged(long nState)
+{
+    TRACE(_T("제어 상태 %ld\n"), nState);        // 5 = 온라인 Remote
+}
+
+void CMyDlg::OnGEMReqRemoteCommand(long nMsgId, CString strCommand, long nCount,
+    CString* pstrNames, CString* pstrValues)
+{
+    m_XGem.GEMRspRemoteCommand(nMsgId, strCommand, 0, 0, NULL, NULL);   // 0 = 받아들임
+    if (strCommand != _T("START") || nCount == 0)
+        return;
+
+    long nId = 1001;                            // 1001 = LotId
+    m_XGem.GEMSetVariable(1, &amp;nId, &amp;pstrValues[0]);
+    m_XGem.GEMSetEvent(1000);                   // 1000 = LotStart
 }</pre>
 <p>XGEM 이름을 쓰지 않는 더 단순한 함수도 있습니다(C, C++, C#, 그 밖의 언어). <a href="API문서.html#5-xgem-이름을-쓰지-않는-함수">API 문서의 5번</a>을 보세요.</p>
 </section>
@@ -149,7 +187,7 @@ class Program
 <pre>Initialize → Start → OnXGemStateEvent(4) → GEMSetEstablish(1) → 사용 → Stop → Close</pre>
 <p>프로그램을 끝내기 전에 <code>Stop</code>과 <code>Close</code>를 꼭 부르세요. 남은 보고를 보내고 끕니다.</p>
 <div class="scroll"><table><thead><tr><th>장비에서 일어난 일</th><th>부를 함수</th></tr></thead><tbody><tr><td>값이 바뀜</td><td><code class="w">GEMSetVariable(개수, 번호들, 값들)</code></td></tr><tr><td>보고할 일이 생김</td><td>값을 먼저 넣고 <code class="w">GEMSetEvent(이벤트 번호)</code></td></tr><tr><td>알람이 켜지거나 꺼짐</td><td><code class="w">GEMSetAlarm(알람 번호, 1 또는 0)</code></td></tr><tr><td>작업자가 온라인·오프라인을 바꿈</td><td><code class="w">GEMReqRemote()</code>, <code class="w">GEMReqLocal()</code>, <code class="w">GEMReqOffline()</code></td></tr><tr><td>작업자가 서버에 글을 보냄</td><td><code class="w">GEMSetTerminalMessage(0, "글")</code></td></tr><tr><td>작업자가 설정값(EC)을 바꿈</td><td><code class="w">GEMSetECVChanged(개수, 번호들, 값들)</code></td></tr><tr><td>작업자가 레시피를 바꿈</td><td><code class="w">GEMSetPPChanged(1, 이름, 길이, 내용)</code>. 1 만듦, 2 고침, 3 지움</td></tr></tbody></table></div>
-<p>서버가 요청하면 이벤트가 오고, 받은 <code>msg</code>를 그대로 넣어 답합니다. <b>20초 안에 답하지 않으면 드라이버가 거절로 답합니다</b>(<code>hostReplySeconds</code>로 바꿈). 쓰지 않는 요청도 이벤트를 받아 바로 거절해 두면 서버가 20초를 기다리지 않습니다.</p>
+<p>서버가 요청하면 이벤트가 오고, 받은 <code>nMsgId</code>를 그대로 넣어 답합니다. <b>20초 안에 답하지 않으면 드라이버가 거절로 답합니다</b>(<code>hostReplySeconds</code>로 바꿈). 쓰지 않는 요청도 이벤트를 받아 바로 거절해 두면 서버가 20초를 기다리지 않습니다.</p>
 <div class="scroll"><table><thead><tr><th>서버의 요청</th><th>오는 이벤트</th><th>답하는 함수</th></tr></thead><tbody><tr><td>원격 명령 (S2F41, S2F49)</td><td><code class="w">OnGEMReqRemoteCommand</code></td><td><code class="w">GEMRspRemoteCommand</code></td></tr><tr><td>설정값 바꾸기 (S2F15)</td><td><code class="w">OnGEMReqChangeECV</code></td><td><code class="w">GEMRspChangeECV</code></td></tr><tr><td>시각 맞추기 (S2F31)</td><td><code class="w">OnGEMReqDateTime</code></td><td><code class="w">GEMRspDateTime</code></td></tr><tr><td>레시피를 내려도 되는지 (S7F1)</td><td><code class="w">OnGEMReqPPLoadInquire</code></td><td><code class="w">GEMRspPPLoadInquire</code></td></tr><tr><td>레시피 내리기 (S7F3)</td><td><code class="w">OnGEMReqPPSend</code></td><td><code class="w">GEMRspPPSend</code></td></tr><tr><td>레시피 읽기 (S7F5)</td><td><code class="w">OnGEMReqPP</code></td><td><code class="w">GEMRspPP</code></td></tr><tr><td>레시피 지우기 (S7F17)</td><td><code class="w">OnGEMReqPPDelete</code></td><td><code class="w">GEMRspPPDelete</code></td></tr><tr><td>레시피 목록 (S7F19)</td><td><code class="w">OnGEMReqPPList</code></td><td><code class="w">GEMRspPPList</code></td></tr><tr><td>화면 메시지 (S10F3, S10F5)</td><td><code class="w">OnGEMTerminalMessage</code>, <code class="w">OnGEMTerminalMultiMessage</code></td><td>답하지 않아도 됨</td></tr></tbody></table></div>
 <p>상태 조회, 보고서 정의, 이벤트 켜고 끄기, 알람 목록 같은 나머지 요청은 드라이버가 알아서 답합니다.</p>
 </section>
@@ -165,7 +203,7 @@ class Program
 </section>
 <section>
 <h2 id="7-잘-안-될-때">7. 잘 안 될 때</h2>
-<p>함수가 음수를 돌려주면 먼저 <code>LastError</code>(VC++은 <code>LastError()</code>)를 봅니다. 까닭이 글로 나옵니다.</p>
+<p>함수가 음수를 돌려주면 먼저 <code>LastError()</code>(C#, VB.NET은 <code>LastError</code>)를 봅니다. 까닭이 글로 나옵니다.</p>
 <div class="scroll"><table><thead><tr><th>증상</th><th>볼 것</th></tr></thead><tbody><tr><td><code class="w">Initialize</code>가 -10013</td><td>설정 파일의 틀린 곳이 <code class="w">LastError</code>에 나옴</td></tr><tr><td><code class="w">Initialize</code>가 -10034</td><td><code class="w">GemDriver.dll</code>이 실행 파일 옆에 있는지, 비트 수(x64, x86)가 프로그램과 같은지</td></tr><tr><td><code class="w">Start</code>가 -10034</td><td>같은 설정을 쓰는 프로그램이 이미 켜져 있는지</td></tr><tr><td><code class="w">GEMSetEstablish</code>가 -30271</td><td><code class="w">port</code>를 다른 프로그램이 쓰고 있는지</td></tr><tr><td>통신 상태가 5가 되지 않음</td><td><code class="w">port</code>, 방화벽, <code class="w">mode</code>. 로그에 <code class="w">장비 번호가 다름</code>이나 S9F1이 있으면 <code class="w">deviceId</code>가 서버와 다른 것</td></tr><tr><td>통신은 되는데 온라인이 안 됨</td><td>서버가 S1F1에 답하는지. 답하지 않는 서버면 <code class="w">onlineCheck</code>를 <code class="w">false</code>로</td></tr><tr><td>이벤트가 서버에 가지 않음</td><td>온라인인지, 서버가 그 이벤트를 켰는지(S2F37). <code class="w">GEMGetEventEnable</code>로 확인</td></tr><tr><td>서버의 명령이 저절로 거절됨</td><td><code class="w">commands</code>에 적었는지, 20초 안에 답했는지</td></tr><tr><td>값을 넣으면 -30264</td><td>설정의 <code class="w">type</code>에 맞지 않는 값. 예를 들어 숫자 변수에 글자</td></tr></tbody></table></div>
 </section>
 <section>

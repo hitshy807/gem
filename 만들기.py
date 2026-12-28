@@ -12,15 +12,21 @@ def api():
         if r.returncode == 0: return r.stdout.decode('utf-8')
     raise SystemExit('코드 브랜치를 찾지 못했습니다. 먼저 git fetch origin main')
 
-class Arg: # 인자 하나. key는 api.txt의 이름, name은 C#의 이름
-    def __init__(s, owner, text):
-        s.key, t = text.split(':'); s.out = t[0] == '&'; t = t.lstrip('&'); s.array = '[' in t; m = re.search(r'\[(\w+)\]', t); s.count = m[1] if m else ''
-        s.name = {'auto': 'autoStart', 'params': 'parameters' if s.array else 'paramCount'}.get(s.key, s.key); s.type = {'i': 'long', 's': 'string', 'b': 'byte'}[t[0]] + ('[]' if s.array else '')
-        s.ref = s.out and owner != 'GEMGetVarName' or (owner == 'GEMGetVariable' and s.key == 'ids')
+class Arg: # 인자 하나. key는 api.txt의 이름, name은 XGem.h의 이름
+    def __init__(s, text):
+        s.key, t = text.split(':'); s.out = t[0] == '&'; t = t.lstrip('&'); s.array = '[' in t; m = re.search(r'\[(\w+)\]', t); s.count = m[1] if m else ''; s.kind = {'i': 'long', 's': 'CString', 'b': 'BYTE'}[t[0]]
+        n = {'auto': 'autoStart', 'params': 'parameters' if s.array else 'paramCount', 'msg': 'msgId', 'obj': 'objectId', 'sys': 'sysbyte', 'on': 'enable'}.get(s.key, s.key); one = {'long': 'n', 'CString': 'str', 'BYTE': 'by'}[s.kind]
+        s.name = ('p' if s.out or s.array else '') + one.replace('by', '') + n[0].upper() + n[1:]; s.local = one + n[0].upper() + n[1:] # 형식에 쓰는 이름(xgem/generate.py와 같은 규칙), 예시에서 쓰는 변수의 이름
 class Api:
-    def __init__(s, group, m): s.group, s.off, s.name, s.text = group, bool(m[1]), m[2], m[4]; s.args = [Arg(m[2], x) for x in m[3].split(', ')] if m[3] else []; s.event = s.name.startswith('On')
-    def form(s): return '%s %s(%s)' % ('void' if s.event else 'long', s.name, ', '.join(('ref ' if a.ref else '') + a.type + ' ' + a.name for a in s.args))
+    def __init__(s, group, m):
+        s.group, s.off, s.name, s.text = group, bool(m[1]), m[2], m[4]; s.args = [Arg(x) for x in m[3].split(', ')] if m[3] else []; s.event = s.name.startswith('On')
+        for a in s.args: a.type = a.kind + '*' if a.out or s.event and a.array else 'const ' + a.kind + '*' if a.array else a.kind
+    def form(s, cls=''): return wrap('%s %s%s(%s)' % ('void' if s.event else 'long', cls, s.name, ', '.join(a.type + ' ' + a.name for a in s.args)))
     def has(s, key): return any(a.key == key for a in s.args)
+def wrap(line, width=104): # 긴 줄은 쉼표 뒤에서 나눈다
+    pad = re.match(' *', line)[0] + '    '; out = []
+    while len(line) > width and ', ' in line[len(pad):width]: k = line.rindex(', ', 0, width) + 1; out.append(line[:k]); line = pad + line[k + 1:]
+    return out + [line]
 
 groups = []; every = {}
 def load():
@@ -48,14 +54,15 @@ def loadNotes():
 
 def size(sample): m = re.search(r'\{(.*)\}', sample); return len(re.findall(r'"(?:[^"\\]|\\.)*"|[^,\s]+', m[1])) if m else 0
 def about(x, a): # 인자의 (비워도 되는지, 뜻, 예). 함수, 묶음, 공통 순으로 찾고, 개수를 담은 인자는 배열에서 만든다
-    if a.key == 'obj' and x.has('index'): return '', '`%s`로 받은 번호' % opener(x), 'obj'
+    if a.key == 'obj' and x.has('index'): return '', '`%s`로 받은 번호' % opener(x), 'nObjectId'
+    if a.key == 'result' and not x.event and 'Rsp' in x.name and 'result' not in notes.get(x.name, {'args': {}})['args']: return '', '0 받아들임, 그 밖은 거절', '0'
     for k in (x.name, groups[x.group][0], '공통'):
         r = notes.get(k, {'args': {}})['args'].get(a.key)
         if r: break
     else:
         lists = [b for b in x.args if b.count == a.key]
         if not lists: raise SystemExit('API설명.txt에 설명이 없음: %s의 %s' % (x.name, a.key))
-        flags = {about(x, b)[0] for b in lists}; r = (flags.pop() if len(flags) == 1 else '', '%s의 개수' % ', '.join('`%s`' % b.name for b in lists), str(size(about(x, lists[0])[2])))
+        flags = {about(x, b)[0] for b in lists}; r = (flags.pop() if len(flags) == 1 else '', '%s의 개수' % ', '.join('`%s`' % b.key for b in lists), str(size(about(x, lists[0])[2])))
     for b in x.args:
         if b.count == a.key and str(size(about(x, b)[2])) != r[2]: raise SystemExit('예의 개수가 맞지 않음: %s의 %s와 %s' % (x.name, a.key, b.key))
     return r
@@ -77,51 +84,66 @@ def summary(x): s = notes.get(x.name, {}).get('text') or polite(x.text); return 
 def fileOf(g): return '%02d-%s.md' % (g + 1, anchor(re.sub(r'\(.*?\)', '', groups[g][0])))
 def link(name, frm): x = every[name]; return '[`%s`](%s#%s)' % (name, '' if x.group == frm else fileOf(x.group), name.lower())
 def linked(s, x): # 글 속의 함수 이름을 그 설명으로 잇는다
+    keys = {a.key: a.name for a in x.args}; s = re.sub(r'(?<!\[)`(\w+)`(?!\])', lambda m: '`%s`' % keys.get(m[1], m[1]), s)
     s = re.sub(r'\]\(#(\w+)\)', lambda m: '](%s#%s)' % (next('' if y.group == x.group else fileOf(y.group) for y in every.values() if y.name.lower() == m[1]), m[1]), s).replace('](API문서.md', '](../API문서.md')
     return re.sub(r'(?<!\[)`(\w+)`(?!\])', lambda m: link(m[1], x.group) if m[1] in every and m[1] != x.name else m[0], s)
-def show(sample): return re.sub(r'new \w+\[\] ', '', re.sub(r'new \w+\[0\]', '{ }', sample))
 
-def call(f, inside=None): # 함수를 부르는 한 줄. inside: 이벤트를 받는 곳이면 그 이벤트
-    return 'gem.%s(%s)' % (f.name, ', '.join(('ref ' if a.ref else '') + (a.name if a.out or a.ref or inside and any(b.name == a.name and b.type == a.type and a.key not in ('codes', 'texts') for b in inside.args) else about(f, a)[2]) for a in f.args))
-def handler(e):
-    if notes.get(e.name, {}).get('code'): return notes[e.name]['code']
-    f = answerer(e); body = call(f, e) + ';' if f else 'Console.WriteLine(%s);' % ' + " " + '.join(['"%s"' % e.name] + ['string.Join(",", %s)' % a.name if a.array else a.name for a in e.args]); return ['gem.%s += (%s) =>' % (e.name, ', '.join(a.name for a in e.args)), '{', '    ' + body, '};']
+def text(sample): return re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: '_T(%s)' % m[0], sample) # C++에 적는 글자
+def call(f, inside=None): # (먼저 적을 줄들, 함수를 부르는 글). inside: 이벤트를 받는 함수 안이면 그 이벤트
+    before = []; outs = {}; give = []
+    for a in f.args:
+        sample = about(f, a)[2]
+        if a.out: outs.setdefault(a.kind, []).append('%s[%s]' % (a.local, next(about(f, b)[2] for b in f.args if b.key == a.count)) if a.array else a.local + ' = 0' * (a.kind == 'long')); give.append('&' * (not a.array) + a.local)
+        elif a.array and not size(sample): give.append('NULL')
+        elif inside and a.key not in ('codes', 'texts') and any(b.name == a.name and b.kind == a.kind and b.array == a.array for b in inside.args): give.append(a.name)
+        elif a.array: before.append('%s %s[] = %s;' % (a.kind, a.local, text(sample))); give.append(a.local)
+        else: give.append(text(sample))
+    return before + ['%s %s;' % (k, ', '.join(v)) for k, v in outs.items()], 'm_XGem.%s(%s)' % (f.name, ', '.join(give))
+def print_(e): # 답할 것이 없는 이벤트는 받은 값을 디버그 창에 적는다
+    lists = {}; [lists.setdefault(a.count, []).append(a) for a in e.args if a.array]; one = [a for a in e.args if not a.array and a.key not in lists]; mark = lambda v: ' '.join('%ld' if a.kind == 'long' else '%s' for a in v); r = []
+    if one or not lists: r += wrap('TRACE(_T("%s\\n")%s);' % (' '.join([e.name] + [mark(one)] * bool(one)), ''.join(', ' + '(LPCTSTR)' * (a.kind == 'CString') + a.name for a in one)))
+    for n, v in lists.items(): r += ['for (int i = 0; i < %s; i++)' % next(a.name for a in e.args if a.key == n), '{'] + wrap('    TRACE(_T("%s\\n"), %s);' % (mark(v), ', '.join('(LPCTSTR)' * (a.kind == 'CString') + a.name + '[i]' for a in v))) + ['}']
+    return r
+def handler(e, f=None): # 이벤트를 받는 함수. f: 그 안에서 답하는 함수
+    own = notes.get(e.name, {}).get('code')
+    if own and (f is None or f is answerer(e)): body = own
+    elif f: before, line = call(f, e); say = next((re.match(r'\**(\d) ([^,*]+)', about(f, a)[1]) for a in f.args if a.key in ('result', 'ack')), None); body = before + wrap(line + ';' + ('   // %s = %s' % (say[1], say[2]) if say else ''))
+    else: body = print_(e)
+    return e.form('CMyDlg::') + ['{'] + ['    ' + l if l else '' for l in body] + ['}']
 def example(f):
     own = notes.get(f.name, {}).get('code')
     if own: return own
     ask = asker(f)
-    if ask and 'Rsp' in f.name: e = ask[0]; return ['gem.%s += (%s) =>' % (e.name, ', '.join(a.name for a in e.args)), '{', '    ' + call(f, e) + ';', '};']
-    empty = {'long': '0', 'string': '""', 'long[]': 'null', 'string[]': 'null', 'byte[]': 'null'}; r = ['// obj는 %s로 받은 번호' % opener(f)] if f.has('index') else []
-    for a in f.args:
-        if a.ref or a.out: r.append('%s %s = %s;' % (a.type, a.name, about(f, a)[2] if not a.out else 'new string[%s]' % about(f, f.args[0])[2] if not a.ref else empty[a.type]))
-    return r + ['long ret = %s;' % call(f)]
+    if ask and 'Rsp' in f.name: return handler(ask[0], f)
+    before, line = call(f); return (['// nObjectId는 %s로 받은 번호' % opener(f)] if f.has('index') else []) + before + wrap('long nRet = ' + line + ';')
+def kind(a): return a.type.replace('*', r'\*')
 
 def entry(x):
     n = notes.get(x.name, {'more': [], 'codes': [], 'next': []}); r = ['## ' + x.name, '', ('**지원하지 않습니다.** ' + polite(x.text) + ('.' if not x.text.endswith('.') else '') if x.off else ('**오는 때:** ' if x.event else '') + linked(summary(x), x)), '']; add = r.append
     if n['more']: r += ['- ' + linked(m, x) for m in n['more']] + ['']
-    add('**%s 형식**' % ('이벤트' if x.event else '요청')); r += ['', '```csharp', x.form(), '```', '']
+    add('**%s 형식**' % ('이벤트' if x.event else '요청')); r += ['', '```cpp'] + x.form() + ['```', '']
     if x.event:
-        if x.args: r += ['**이벤트 파라미터**', '', '| 필드 | 타입 | 설명 | 예 |', '|---|---|---|---|'] + ['| `%s` | %s | %s | `%s` |' % (a.name, a.type, linked(about(x, a)[1], x), show(about(x, a)[2]) if about(x, a)[2] not in ('msg', 'sys') else '15') for a in x.args] + ['']
+        if x.args: r += ['**이벤트 파라미터**', '', '| 필드 | 타입 | 설명 | 예 |', '|---|---|---|---|'] + ['| `%s` | %s | %s | `%s` |' % (a.name, kind(a), linked(about(x, a)[1], x), about(x, a)[2] if about(x, a)[2] not in ('nMsgId', 'nSysbyte') else '15') for a in x.args] + ['']
         else: r += ['파라미터가 없습니다.', '']
         if x.off: return r
-        r += ['**받는 예시**', '', '```csharp'] + handler(x) + ['```', '']; f = answerer(x); back = [y.name for y in every.values() if not y.event and (result(y) is x or x.name in notes.get(y.name, {'next': []})['next'])]
+        f = answerer(x); r += ['**받는 예시**', '', '```cpp', '// OnInitDialog에서, Initialize보다 먼저', 'm_XGem.%s(this, &CMyDlg::%s);' % (x.name, x.name), ''] + handler(x, f) + ['```', '']; back = [y.name for y in every.values() if not y.event and (result(y) is x or x.name in notes.get(y.name, {'next': []})['next'])]
         if f: names = [f.name] + (['GEMRspPPFmt2'] if f.name == 'GEMRspPPFmt' else []); r += ['**답하는 함수:** ' + ', '.join(link(y, x.group) for y in names) + '. 20초 안에 답하지 않으면 드라이버가 거절합니다.', '']
         elif back: r += ['**관련 함수:** ' + ', '.join(link(y, x.group) for y in back), '']
         return r
     ins = [a for a in x.args if not a.out]; outs = [a for a in x.args if a.out]; need = {'': '필수', '?': '선택', '-': '쓰지 않음'}
-    if ins: r += ['**요청 파라미터**', '', '| 필드 | 타입 | 필수 여부 | 설명 |', '|---|---|---|---|'] + ['| `%s` | %s | %s | %s |' % (a.name, a.type, need[about(x, a)[0]], linked(about(x, a)[1], x)) for a in ins] + ['']
+    if ins: r += ['**요청 파라미터**', '', '| 필드 | 타입 | 필수 여부 | 설명 |', '|---|---|---|---|'] + ['| `%s` | %s | %s | %s |' % (a.name, kind(a), need[about(x, a)[0]], linked(about(x, a)[1], x)) for a in ins] + ['']
     else: r += ['요청 파라미터가 없습니다.', '']
-    if not x.off: r += ['**요청 예시**', '', '```csharp'] + example(x) + ['```', '']
-    if outs and not x.off: r += ['**응답 파라미터**', '', '| 필드 | 타입 | 설명 |', '|---|---|---|'] + ['| `%s` | %s | %s |' % (a.name, a.type, linked(about(x, a)[1], x)) for a in outs] + ['']
+    if not x.off: r += ['**요청 예시**', '', '```cpp'] + example(x) + ['```', '']
+    if outs and not x.off: r += ['**응답 파라미터**', '', '| 필드 | 타입 | 설명 |', '|---|---|---|'] + ['| `%s` | %s | %s |' % (a.name, kind(a), linked(about(x, a)[1], x)) for a in outs] + ['']
     codes = dict(n['codes']); end = result(x); far = x.name in TOHOST; told = end and end.has('result') and x.name[:3] != 'GEM'
     if far: codes.setdefault('-30010', '온라인이 아님')
     if asker(x) and 'Rsp' in x.name: codes.setdefault('-10018', '이미 답했거나 답할 시간(20초)이 지났음')
     if x.has('index'): codes.setdefault('-10007', '`index`가 범위를 벗어남'); codes.setdefault('-10018', '없는 `obj`이거나 이미 닫았음')
     r += ['**응답 상태 코드**', '', '| 코드 | 설명 |', '|---|---|']
     if x.off: return r + ['| `-10999` | 항상 이 값을 돌려줌 |', '']
-    r += ['| `0` | %s |' % ('서버에 묻기 시작함. 서버가 답하지 않으면 %s가 옴' % link('OnGEMErrorEvent', x.group) if far else '함수를 처리함. 요청이 되었는지는 %s의 `result`로 확인' % link(end.name, x.group) if told else '성공')]
+    r += ['| `0` | %s |' % ('서버에 묻기 시작함. 서버가 답하지 않으면 %s가 옴' % link('OnGEMErrorEvent', x.group) if far else '함수를 처리함. 요청이 되었는지는 %s의 `nResult`로 확인' % link(end.name, x.group) if told else '성공')]
     r += ['| `%s` | %s |' % (k, linked(v, x)) for k, v in sorted(codes.items(), key=lambda c: -int(c[0]))] + ['| 그 밖의 음수 | [공통 오류 번호](../API문서.md#오류-번호) |', '']
-    if outs: r += ['**응답 예시**', '', '```', 'ret = 0'] + ['%s = %s' % (a.name, show(about(x, a)[2])) for a in outs] + ['```', '']
+    if outs: r += ['**응답 예시**', '', '```', 'nRet = 0'] + ['%s = %s' % (a.local, about(x, a)[2]) for a in outs] + ['```', '']
     after = [e for e in n['next'] + ([end.name] if end else [])]; after = list(dict.fromkeys(after))
     if after: r += ['**이어서 오는 이벤트:** ' + ', '.join(link(e, x.group) for e in after), '']
     return r
@@ -130,41 +152,43 @@ HELPERS = """## 값 넣고 읽기
 
 메시지에 값 하나를 넣거나 읽는 함수입니다. 넣는 함수와 읽는 함수가 형식마다 하나씩 있습니다.
 
-| 형식 | 넣기 | 읽기 | C#의 타입 |
+| 형식 | 넣기 | 읽기 | 타입 |
 |---|---|---|---|
-| A, 글자 | `SetStringItem(obj, value)` | `GetStringItem(obj, ref value)` | string |
-| B | `SetBinaryItem(obj, value)` | `GetBinaryItem(obj, ref values)` | byte |
-| BL | `SetBoolItem(obj, value)` | `GetBoolItem(obj, ref values)` | bool |
-| U1 | `SetUint1Item(obj, value)` | `GetUint1Item(obj, ref values)` | byte |
-| U2 | `SetUint2Item(obj, value)` | `GetUint2Item(obj, ref values)` | ushort |
-| U4 | `SetUint4Item(obj, value)` | `GetUint4Item(obj, ref values)` | uint |
-| U8 | `SetUint8Item(obj, value)` | `GetUint8Item(obj, ref values)` | ulong |
-| I1 | `SetInt1Item(obj, value)` | `GetInt1Item(obj, ref values)` | sbyte |
-| I2 | `SetInt2Item(obj, value)` | `GetInt2Item(obj, ref values)` | short |
-| I4 | `SetInt4Item(obj, value)` | `GetInt4Item(obj, ref values)` | int |
-| I8 | `SetInt8Item(obj, value)` | `GetInt8Item(obj, ref values)` | long |
-| F4 | `SetFloat4Item(obj, value)` | `GetFloat4Item(obj, ref values)` | float |
-| F8 | `SetFloat8Item(obj, value)` | `GetFloat8Item(obj, ref values)` | double |
+| A, 글자 | `SetStringItem(nObjectId, strText)` | `GetStringItem(nObjectId, &strText)` | CString |
+| A, 글자 | `SetAsciiItem(nObjectId, pText, nLength)` | `GetAsciiItem(nObjectId, pText, &nLength, nSize)` | char |
+| B | `SetBinaryItem(nObjectId, pValues, nCount)` | `GetBinaryItem(nObjectId, pValues, &nCount, nSize)` | BYTE |
+| BL | `SetBoolItem(nObjectId, pValues, nCount)` | `GetBoolItem(nObjectId, pValues, &nCount, nSize)` | BYTE |
+| U1 | `SetUint1Item(nObjectId, pValues, nCount)` | `GetUint1Item(nObjectId, pValues, &nCount, nSize)` | BYTE |
+| U2 | `SetUint2Item(nObjectId, pValues, nCount)` | `GetUint2Item(nObjectId, pValues, &nCount, nSize)` | USHORT |
+| U4 | `SetUint4Item(nObjectId, pValues, nCount)` | `GetUint4Item(nObjectId, pValues, &nCount, nSize)` | ULONG |
+| U8 | `SetUint8Item(nObjectId, pValues, nCount)` | `GetUint8Item(nObjectId, pValues, &nCount, nSize)` | ULONGLONG |
+| I1 | `SetInt1Item(nObjectId, pValues, nCount)` | `GetInt1Item(nObjectId, pValues, &nCount, nSize)` | char |
+| I2 | `SetInt2Item(nObjectId, pValues, nCount)` | `GetInt2Item(nObjectId, pValues, &nCount, nSize)` | short |
+| I4 | `SetInt4Item(nObjectId, pValues, nCount)` | `GetInt4Item(nObjectId, pValues, &nCount, nSize)` | long |
+| I8 | `SetInt8Item(nObjectId, pValues, nCount)` | `GetInt8Item(nObjectId, pValues, &nCount, nSize)` | LONGLONG |
+| F4 | `SetFloat4Item(nObjectId, pValues, nCount)` | `GetFloat4Item(nObjectId, pValues, &nCount, nSize)` | float |
+| F8 | `SetFloat8Item(nObjectId, pValues, nCount)` | `GetFloat8Item(nObjectId, pValues, &nCount, nSize)` | double |
 
-- 넣을 때 값이 여러 개면 배열을 넘깁니다. 읽을 때는 글자를 빼고 모두 배열로 받습니다.
-- 다 쓴 메시지는 `CloseObject(obj)`로 닫습니다. 보낸 메시지는 저절로 닫힙니다.
+- `pValues`는 배열, `nCount`는 넣거나 읽은 개수, `nSize`는 `pValues`에 담을 수 있는 개수입니다. 몇 개가 올지 모르면 `GetCurrentItemInfo`로 먼저 봅니다.
+- 다 쓴 메시지는 `CloseObject(nObjectId)`로 닫습니다. 보낸 메시지는 저절로 닫힙니다.
 
 **요청 예시**
 
-```csharp
-long obj = 0;
-gem.MakeObject(ref obj);
-gem.SetListItem(obj, 2);                          // 2개짜리 목록
-gem.SetStringItem(obj, "LOT-1");
-gem.SetUint4Item(obj, new uint[] { 10, 20, 30 }); // 값이 여러 개
+```cpp
+long nObjectId = 0;
+m_XGem.MakeObject(&nObjectId);
+m_XGem.SetListItem(nObjectId, 2);                       // 2개짜리 목록
+m_XGem.SetStringItem(nObjectId, _T("LOT-1"));
+ULONG nNumbers[] = { 10, 20, 30 };
+m_XGem.SetUint4Item(nObjectId, nNumbers, 3);
 
-long count = 0;
-string lot = "";
-uint[] values = null;
-gem.GetListItem(obj, ref count);                  // count = 2
-gem.GetStringItem(obj, ref lot);                  // lot = "LOT-1"
-gem.GetUint4Item(obj, ref values);                // values = { 10, 20, 30 }
-gem.CloseObject(obj);
+long nItems = 0, nCount = 0;
+CString strLot;
+ULONG nValues[10];
+m_XGem.GetListItem(nObjectId, &nItems);                 // nItems = 2
+m_XGem.GetStringItem(nObjectId, &strLot);               // strLot = "LOT-1"
+m_XGem.GetUint4Item(nObjectId, nValues, &nCount, 10);   // nCount = 3, nValues = { 10, 20, 30 }
+m_XGem.CloseObject(nObjectId);
 ```
 
 **응답 상태 코드**
@@ -174,7 +198,8 @@ gem.CloseObject(obj);
 | `0` | 성공 |
 | `-10015` | 더 읽을 것이 없음 |
 | `-10016` | 다음 항목의 형식이 다름 |
-| `-10018` | 없는 `obj` |
+| `-10017` | 값이 `nSize`개보다 많음 |
+| `-10018` | 없는 `nObjectId` |
 | 그 밖의 음수 | [공통 오류 번호](../API문서.md#오류-번호) |
 """
 def groupPage(g):
@@ -190,7 +215,7 @@ def groupPage(g):
 def functions():
     out = []
     for g, (title, items) in enumerate(groups):
-        out += ['### ' + title, '', '| 이름 | 하는 일 |', '|---|---|'] + ['| [`%s`](API/%s#%s) | %s |' % (x.name, fileOf(g), x.name.lower(), re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', summary(x))) for x in items] + ([] if not title.startswith('메시지') else ['| [`SetStringItem` 등 26개](API/%s#값-넣고-읽기) | 메시지에 값 하나를 넣거나 읽습니다 |' % fileOf(g)]) + ['']
+        out += ['### ' + title, '', '| 이름 | 하는 일 |', '|---|---|'] + ['| [`%s`](API/%s#%s) | %s |' % (x.name, fileOf(g), x.name.lower(), re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', summary(x))) for x in items] + ([] if not title.startswith('메시지') else ['| [`SetStringItem` 등 28개](API/%s#값-넣고-읽기) | 메시지에 값 하나를 넣거나 읽습니다 |' % fileOf(g)]) + ['']
     events = sum(x.event for x in every.values()); return '함수 %d개, 이벤트 %d개입니다. 이름을 누르면 인자의 뜻, 예시, 오류 번호가 나옵니다.\n\n%s' % (len(every) - events, events, '\n'.join(out))
 
 def fill():
@@ -271,10 +296,10 @@ pre { margin: 0; padding: 12px 14px; background: var(--head); border-radius: 6px
 .w { white-space: nowrap; }
 .wide { max-width: 1240px; grid-template-columns: 250px minmax(0, 1fr); align-items: start; } .wide > h1 { grid-column: 1 / -1; } .main { display: grid; gap: 16px; min-width: 0; }
 .side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 8px 4px 24px 0; display: grid; gap: 2px; align-content: start; font-size: 14px; } .side a { display: block; padding: 3px 8px; border-radius: 4px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; } .side a:hover { background: var(--line); } .side details a { padding-left: 20px; font: 12.5px/1.5 Consolas, "D2Coding", monospace; } .side summary { padding: 3px 8px; cursor: pointer; } .side input { font: inherit; padding: 6px 8px; margin-bottom: 6px; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); } .side [hidden] { display: none; }
-.args td:nth-child(1), .codes td:nth-child(1) { width: 150px; } .args td:nth-child(2) { width: 90px; } .args th:nth-child(3) { white-space: nowrap; } .args td:nth-child(1) code { white-space: nowrap; }
+.args td:nth-child(1), .codes td:nth-child(1) { width: 150px; } .args td:nth-child(2) { width: 128px; white-space: nowrap; } .args th:nth-child(3) { white-space: nowrap; } .args td:nth-child(1) code { white-space: nowrap; }
 .item h3 { margin: 0; font: 700 18px/1.4 Consolas, "D2Coding", monospace; } .item, .main > section { scroll-margin-top: 12px; }
 @media (max-width: 900px) { .wide { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 50vh; } }
-@media (max-width: 600px) { .w { white-space: normal; } table { font-size: 14px; } th, td { padding: 7px 6px; } .api td { display: block; width: auto !important; } .api td:first-child { border-bottom: 0; padding-bottom: 0; } .api td:last-child { padding-top: 2px; } .api thead { display: none; } }
+@media (max-width: 600px) { .w { white-space: normal; } .args { min-width: 600px; } table { font-size: 14px; } th, td { padding: 7px 6px; } .api td { display: block; width: auto !important; } .api td:first-child { border-bottom: 0; padding-bottom: 0; } .api td:last-child { padding-top: 2px; } .api thead { display: none; } }
 @page { size: A4; margin: 12mm 14mm; }
 @media print { .side { display: none; } body { background: #fff; font-size: 10pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .page { max-width: none; padding: 0; display: block; } section { display: block; padding: 10px 14px; margin-top: 9px; } section > * + * { margin-top: 7px; } h1 { font-size: 22px; } h3 { font-size: 11.5pt; } ul, ol { gap: 4px; } table, .api, .nums { font-size: 9pt; } th, td { padding: 4px 8px; } pre { font-size: 8.8pt; padding: 7px 10px; white-space: pre-wrap; } a { color: inherit; text-decoration: none; } img { max-width: 110mm; } }
 '''
