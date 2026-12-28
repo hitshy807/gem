@@ -80,7 +80,7 @@ def blocks(lines):
                 while i < len(lines) and (lines[i].startswith(' ' * 2) and lines[i].strip() or (not lines[i].strip() and i + 1 < len(lines) and lines[i + 1].startswith('  '))): item.append(lines[i][w:] if lines[i][:w].strip() == '' else lines[i].lstrip()); i += 1
                 items.append(item)
                 if i < len(lines) and not lines[i].strip() and i + 1 < len(lines) and re.match(r'- ' if tag == 'ul' else r'\d+\. ', lines[i + 1]): i += 1
-            if all(len(x) == 1 and re.fullmatch(r'\[[^\]]+\]\(#[^)]+\)', x[0]) for x in items): out.append('<nav>%s</nav>' % ''.join('<span>%d. %s</span>' % (n, inline(x[0])) for n, x in enumerate(items, 1))); continue
+            if all(len(x) == 1 and re.fullmatch(r'\[[^\]]+\]\(#[^)]+\)', x[0]) for x in items): out.append('<nav>%s</nav>' % ''.join('<span>%d. %s</span>' % (n, inline(x[0])) for n, x in enumerate(items, int(start[0]) if start else 1))); continue
             out.append('<%s%s>%s</%s>' % (tag, ' start="%s"' % start[0] if start and start[0] != '1' else '', ''.join('<li>%s</li>' % (inline(x[0]) + blocks(x[1:])) for x in items), tag)); continue
         j = i
         while j < len(lines) and lines[j].strip() and not re.match(r'(#|```|\||> |- |\d+\. |<!--)', lines[j]): j += 1

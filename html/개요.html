@@ -30,7 +30,12 @@ pre { margin: 0; padding: 12px 14px; background: var(--head); border-radius: 6px
 <section>
 <p>반도체 장비 프로그램을 고객사 공장의 서버(MES)에 연결하는 드라이버입니다. 상용 제품인 XGEM을 사지 않고 쓰려고 AI로 직접 만들었습니다.</p>
 <pre>장비 프로그램  ←(함수, 이벤트)→  GemDriver  ←(SECS/GEM 통신)→  고객사 서버</pre>
-<nav><span>1. <a href="#1-왜-만들었나">왜 만들었나</a></span><span>2. <a href="#2-기능">기능</a></span><span>3. <a href="#3-라이브러리와-파일">라이브러리와 파일</a></span><span>4. <a href="#4-무엇으로-만들었나">무엇으로 만들었나</a></span><span>5. <a href="#5-현재-상태">현재 상태</a></span></nav>
+<nav><span>0. <a href="#0-현재-상태">현재 상태</a></span><span>1. <a href="#1-왜-만들었나">왜 만들었나</a></span><span>2. <a href="#2-기능">기능</a></span><span>3. <a href="#3-라이브러리와-파일">라이브러리와 파일</a></span><span>4. <a href="#4-무엇으로-만들었나">무엇으로 만들었나</a></span><span>5. <a href="#5-더-볼-문서">더 볼 문서</a></span></nav>
+</section>
+<section>
+<h2 id="0-현재-상태">0. 현재 상태</h2>
+<p>PC 안에서 한 시험 1,047개 항목은 모두 통과했습니다. <b>실제 장비와 고객사 서버에는 아직 연결해 보지 않았습니다.</b> 현장에 쓰기 전에 할 일입니다.</p>
+<ul><li>고객사 통신 사양서, SEMI 표준 원문과 대조</li><li>장비 1대로 고객사 서버에 연결해 시험</li><li>72시간 이상 연속 운전</li></ul>
 </section>
 <section>
 <h2 id="1-왜-만들었나">1. 왜 만들었나</h2>
@@ -54,10 +59,7 @@ pre { margin: 0; padding: 12px 14px; background: var(--head); border-radius: 6px
 <ul><li>프로그램을 남에게 줄 때는 <code>THIRD_PARTY_NOTICES.txt</code>(secs4netcpp의 라이선스)를 함께 줍니다.</li><li>XGEM의 코드나 파일은 들어 있지 않고, 이름만 맞췄습니다. 회사 밖에 팔거나 나눠 주기 전에 XGEM 사용 계약을 법무 담당자에게 확인하세요.</li></ul>
 </section>
 <section>
-<h2 id="5-현재-상태">5. 현재 상태</h2>
-<p>PC 안에서 한 시험 1,047개 항목은 모두 통과했습니다. <b>실제 장비와 고객사 서버에는 아직 연결해 보지 않았습니다.</b> 현장에 쓰기 전에 할 일입니다.</p>
-<ul><li>고객사 통신 사양서, SEMI 표준 원문과 대조</li><li>장비 1대로 고객사 서버에 연결해 시험</li><li>72시간 이상 연속 운전</li></ul>
-<p>더 볼 문서입니다.</p>
+<h2 id="5-더-볼-문서">5. 더 볼 문서</h2>
 <div class="scroll"><table><thead><tr><th>문서</th><th>내용</th></tr></thead><tbody><tr><td><a href="사용설명서.html">사용설명서</a></td><td>돌려 보기, 내 프로그램에 넣기, 설정 파일, 잘 안 될 때</td></tr><tr><td><a href="API문서.html">API 문서</a></td><td>함수와 이벤트 하나하나의 뜻, 설정 항목</td></tr><tr><td><a href="시험결과.html">시험 결과</a></td><td>무엇을 어떻게 시험했는지, 아직 확인하지 못한 것</td></tr></tbody></table></div>
 </section>
 </main>
