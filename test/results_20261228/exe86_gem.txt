@@ -1,0 +1,71 @@
+PASS 통신 확립과 온라인 전환(S1F1 확인)
+PASS S1F1
+PASS S1F3 값·없는 번호·시계  2026122812391201
+PASS S1F3 빈 목록 = 전체
+PASS S1F11 이름
+PASS S2F33 없는 변수 거부(4)
+PASS S2F33 정의
+PASS S2F33 중복 거부(3)
+PASS S2F35 없는 이벤트(4)
+PASS S2F35 없는 보고(5)
+PASS S2F35 연결
+PASS S2F35 중복(3)
+PASS 켜지 않은 이벤트는 보내지 않음
+PASS S2F37 없는 이벤트(1)
+PASS S2F37 전체 켜기
+PASS API 이벤트
+PASS S6F11 내용
+PASS 연속 이벤트 300건 순서·값 유지
+PASS S6F15 보고 요청
+PASS S6F19
+PASS S1F23 이벤트 목록
+PASS S5F1 발생
+PASS 알람 연결 이벤트
+PASS 같은 알람 반복은 보고 안 함
+PASS S5F5 목록에 발생 표시
+PASS S5F3 번호 비움 = 전체 끄기
+PASS 꺼진 알람은 보내지 않음
+PASS S5F3 없는 번호(1)
+PASS S2F13 상수
+PASS S2F15 범위 밖(3)
+PASS S2F15 다른 형식도 변환
+PASS S2F29
+PASS S2F41 → 장비 프로그램 → 수락
+PASS 모르는 명령(1)
+PASS 모르는 인자(3)
+PASS 명령 대기 중에도 다른 요청 처리
+PASS 답이 없으면 자동 거절  1011ms
+PASS Local에서 원격 명령 거절(2)
+PASS S2F31 시계 설정
+PASS S2F31 잘못된 값(1)
+PASS S7F1/F3 레시피 저장
+PASS S7F5 읽기 일치
+PASS S7F19
+PASS 위험한 레시피 이름 거부 '..\..\evil'
+PASS 위험한 레시피 이름 거부 'C:\x'
+PASS 위험한 레시피 이름 거부 'CON'
+PASS 위험한 레시피 이름 거부 'a/b'
+PASS 위험한 레시피 이름 거부 ''
+PASS 위험한 레시피 이름 거부 '..'
+PASS 폴더 밖에 파일 없음
+PASS API 레시피 올리기
+PASS S7F17 삭제는 보관함으로 이동
+PASS S10F3 → 장비 화면
+PASS API 터미널 → S10F1
+PASS S2F23 추적 → S6F1
+PASS 모르는 메시지: S9F5/S9F3
+PASS 형식이 틀린 본문: S9F7
+PASS S1F15 오프라인 → 다른 요청은 거래 취소
+PASS S1F17 다시 온라인
+PASS 작업자 오프라인은 서버가 못 바꿈
+PASS 작업자 온라인
+PASS API 스트립 맵 받기
+PASS 맵 개수 오류 거부
+PASS T3 시간 초과 → S9F9
+PASS API 잘못된 입력 뒤에도 정상
+PASS API 없는 변수 거부
+PASS 재시작 뒤에도 보고 설정·상수 유지
+PASS 고객사 전용 메시지를 장비 프로그램이 답함
+PASS 접속 직후 바로 온 설정도 처리(40회)  실패 0
+== gem: 69 통과, 0 실패, 7.6초
+exit 0

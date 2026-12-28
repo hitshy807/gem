@@ -1,0 +1,188 @@
+PASS 포트 상태 목록(둘 다 올릴 준비)
+PASS 서버가 캐리어를 포트에 예약(S3F17 Bind)
+PASS   이벤트
+PASS 응답이 먼저, 이벤트가 나중  S3F18 S6F11 S6F11 S6F11
+PASS 캐리어가 올라옴
+PASS   이벤트
+PASS 예약한 번호와 같으면 장비가 확인
+PASS 슬롯 상태가 서버가 준 것과 같으면 장비가 확인, 기판 4장 등록
+PASS   실린 값(기판 번호·로트·자리)
+PASS 프로세스 잡 2개 만들기(S16F15)
+PASS   이벤트
+PASS   실린 값(레시피·자재 종류·시작 방법·레시피 방법)
+PASS 컨트롤 잡이 없으면 기다림
+PASS 컨트롤 잡 만들기(S14F9) → 곧바로 첫 잡 준비
+PASS   이벤트
+PASS   실린 값(잡 목록과 상태·순서·시작 방법)
+PASS 장비 프로그램에 온 알림  carrier:expected:C1 carrier:idOk:C1 substrate:created:W1 substrate:created:W2 substrate:created:W3 substrate:created:W5 carrier:slotMapOk:C1 job:created:J1 job:created:J2 job:queued:K1 job:selected:K1 job:executing:K1 job:setup:J1
+PASS 준비 끝 → 자동 시작
+PASS 캐리어 처리 시작
+PASS 기판 W1 이동·처리
+PASS   이동 이력
+PASS 기판 W2 이동·처리
+PASS   이동 이력
+PASS 첫 잡 완료 → 다음 잡 준비
+PASS   이벤트
+PASS 수동 시작 잡은 준비 뒤 기다림
+PASS 서버가 시작(S16F5 START)
+PASS 처리 끝
+PASS 마지막 잡 완료 → 컨트롤 잡 완료
+PASS 캐리어 완료·내릴 준비
+PASS 캐리어를 내림 → 포트는 다시 올릴 준비
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 가동 추적: 상태·직전 상태·머문 시간
+PASS 가동 추적: 같은 상태는 다시 보고 안 함
+PASS 드라이버 로그에 내부 오류 없음
+PASS 예약 없이 온 캐리어 → 서버 확인 대기
+PASS 서버가 진행(ProceedWithCarrier)
+PASS 서버가 준 정보가 없으면 슬롯도 서버 확인 대기(이유 0)
+PASS 슬롯 확인
+PASS   이벤트와 기판 번호
+PASS 이미 확인된 캐리어에 또 진행 → 거절(현재 상태에서 불가)
+PASS 처리 전 취소(CancelCarrier)
+PASS   장비 프로그램에 내려놓으라고 알림
+PASS 취소한 캐리어의 잡은 시작하지 않음
+PASS 다시 처리(CarrierReCreate)
+PASS   번호 읽기부터 다시
+PASS   확인되면 기다리던 잡이 시작
+PASS 다른 번호가 왔을 때
+PASS   예약 캐리어는 지우고 서버 확인 대기
+PASS 서버가 거절(CancelCarrier)
+PASS 번호를 못 읽음
+PASS 서버가 번호를 알려 줌
+PASS 슬롯을 못 읽음(이유 2)
+PASS 서버가 슬롯 정보를 주면 그대로 씀
+PASS 번호를 못 읽은 캐리어를 서버가 번호를 붙여 취소
+PASS   취소한 캐리어의 슬롯 보고는 거절
+PASS 잘못 읽은 번호를 서버가 바로잡음
+PASS 같은 번호의 캐리어가 또 오면 거절
+PASS 슬롯 상태가 서버 정보와 다름(이유 1)
+PASS   서버가 거절
+PASS 비뚤어진 기판(이유 3)
+PASS 거절: 모르는 동작
+PASS 거절: 없는 포트
+PASS 거절: 이미 쓰는 포트
+PASS 거절: 이미 있는 캐리어
+PASS 거절: 없는 캐리어
+PASS 거절: 쓸 수 없는 번호
+PASS 거절: 모르는 속성
+PASS 거절: 잘못된 슬롯 값
+PASS 거절: 같은 기판 번호 두 번
+PASS 거절: 보관 칸이 없는 장비에 CarrierIn
+PASS 거절된 요청은 이벤트도 상태 변화도 없음
+PASS 미리 알림(CarrierNotification)과 취소
+PASS 예약 취소(CancelBind)
+PASS 포트 예약·취소(S3F25)
+PASS 포트 사용 중지·재개
+PASS 포트 명령 거절
+PASS 자동 반송으로 바꾸기(S3F27, 목록이 비면 전체)
+PASS   일부만 틀리면 틀린 포트를 알림
+PASS 내려놓다가 취소
+PASS 캐리어 꼬리표 읽기(S3F29)
+PASS 꼬리표 쓰기(S3F31): 성공·실패
+PASS   없는 자리는 거절
+PASS 형식이 틀리면 S9F7, 모르는 메시지는 S9F5
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 드라이버 로그에 내부 오류 없음
+PASS 거절: 없는 레시피
+PASS 거절: 빈 슬롯
+PASS 거절: 자재 없음
+PASS 거절: 자재 종류
+PASS 거절: 없는 멈춤 이벤트
+PASS 거절: 하나라도 틀리면 모두 만들지 않음
+PASS S16F11 하나 만들기
+PASS 거절: 같은 이름
+PASS 컨트롤 잡 거절: 없는 잡·같은 잡 두 번·빈 목록·순서 값
+PASS 컨트롤 잡 거절: 모르는 종류·모르는 속성·읽기 전용 속성
+PASS 대기 중 잡 목록·여유(S16F19·F21)
+PASS 대기 취소(S16F17): 된 것과 안 된 것
+PASS 준비 중 멈춤(PAUSE)
+PASS   멈추는 사이에 온 '준비 끝'은 기억
+PASS   다시 시작(RESUME)하면 반영
+PASS 거절: 지금 상태에서 안 되는 명령
+PASS 멈춘 동안 '완료'가 두 번 와도 한 번만 끝남
+PASS 정지(STOP)
+PASS   늦게 온 진행 보고는 무시, 멈췄다고 하면 끝
+PASS 정지 중 중단(ABORT)으로 올림
+PASS 지정한 이벤트가 나면 잡이 멈춤
+PASS   멈춘 상태에서 정지
+PASS 자기 상태 변화에 걸린 멈춤
+PASS   장비 프로그램에는 시작 → 멈춤 순서로 알림
+PASS 수동 시작 컨트롤 잡
+PASS   서버가 시작(S16F27)
+PASS 컨트롤 잡 멈춤: 하던 잡은 끝내고 다음은 시작 안 함
+PASS   다시 시작하면 다음 잡
+PASS 컨트롤 잡의 잡별 상태(S14F1)
+PASS 앞 컨트롤 잡이 끝날 때까지 대기열
+PASS 맨 앞으로(HOQ)
+PASS 컨트롤 잡 정지: 하던 잡에 정지 명령
+PASS   멈추면 완료되고 다음 컨트롤 잡이 시작
+PASS 실행 중인 것은 취소·선택 해제 불가
+PASS 대기 중인 컨트롤 잡 취소(잡은 남김)
+PASS   남은 잡을 다른 컨트롤 잡에 넣기
+PASS 취소(잡도 지움)
+PASS 거절: 다른 컨트롤 잡에 든 잡
+PASS 거절: 컨트롤 잡에 든 잡을 대기 취소
+PASS 컨트롤 잡 중단
+PASS 자재가 아직 안 온 잡은 선택된 채 기다림
+PASS 선택 해제(Deselect)하면 다음 것이 시작
+PASS 자재가 오면 스스로 시작
+PASS 레시피 변수 바꾸기(S16F23): 허용한 잡만
+PASS 시작 방법 바꾸기(S16F25)
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 조건 검색: 같다·다르다
+PASS   서버 값이 더 작은 것·큰 것
+PASS 없는 개체·없는 종류·없는 속성
+PASS 속성 목록이 비면 모든 속성
+PASS 기판 번호가 맞으면 확인
+PASS 다르면 서버 확인 대기 → 서버가 진행(S14F19)
+PASS   서버가 취소
+PASS   없는 기판은 거절(6 = 없는 개체)
+PASS 서버가 기판 정보를 고침(S14F19 UpdateSubstrateObject)
+PASS   장비 프로그램이 거절하면 5
+PASS   거절: 모르는 서비스·다른 종류·모르는 항목·값 범위·빈 목록
+PASS   거절: 실제와 다른 위치 상태
+PASS   거절: 같은 항목을 두 번
+PASS   거절된 것은 바뀌지 않음
+PASS 처리 결과에 품질 구분을 붙임
+PASS 기판 이동 거절: 없는 자리·이미 찬 자리·없는 기판
+PASS 다른 슬롯으로 바로 옮김
+PASS 처리하지 않고 제자리로 돌아오면 '원래 자리'
+PASS 기판을 번호 대신 자리로 지정(at)
+PASS 놓인 자리를 새 출발지로
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 드라이버 로그에 내부 오류 없음
+PASS 순서 번호를 바꾼 설정(listOrder 2): 순서 규칙 2: 적힌 순서를 지켜 기다림
+PASS 순서 번호를 바꾼 설정(listOrder 2): 순서 규칙 3: 먼저 온 자재의 잡부터
+PASS 놓을 캐리어·칸 지정(MtrlOutSpec)
+PASS   지정한 칸에 놓으면 '목적지'
+PASS 거절: 잘못된 출력 지정
+PASS   (형식)
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 순서 규칙 1: 먼저 온 자재의 잡부터
+PASS 순서 규칙 3: 적힌 순서를 지켜 기다림
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 멈출 이벤트를 목록이 아닌 값 하나나 빈 값으로 보내도 받음
+PASS 작업자가 만든 잡
+PASS   거절 이유도 알려 줌
+PASS 현재 상태 한 번에 보기(gem300)
+PASS 드라이버 로그에 내부 오류 없음
+PASS 컨트롤 잡 없이 운전하는 설정
+PASS Local에서도 받는 설정
+PASS 장비 안 보관 칸으로 넣기(CarrierIn) → 나중에 완료(4)
+PASS   옮긴 뒤
+PASS   남은 칸 0
+PASS   가득 차면 거절
+PASS 꺼내기(CarrierOut)
+PASS   모두 취소(S3F19)
+PASS 이벤트로 따라간 상태 = 드라이버 상태
+PASS 재시작 뒤에도 포트 사용 여부·반송 방식 유지
+PASS Local에서는 서버의 작업 요청을 거절
+PASS 거절: 자리보다 많은 잡
+PASS 장비 프로그램이 잡을 거절하면 이유까지 서버에 전달
+PASS 답을 기다리는 동안에도 다른 요청 처리, 답이 없으면 거절  0ms, 10
+PASS 장비 프로그램이 꺼져 있으면 거절
+PASS 번호를 고객사 사양서에 맞춰 바꾸기
+PASS 설정 오류를 알려 줌
+== gem300: 186 통과, 0 실패, 6.6초
+exit 0

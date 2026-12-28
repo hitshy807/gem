@@ -1,0 +1,347 @@
+== names
+PASS 시작하기 전에는 모든 함수가 음수를 돌려줌  (195개)
+PASS 시작  (Start하지 않았습니다)
+PASS 이름 표의 함수를 모두 부를 수 있고, 지원하지 않는 것만 -10999  (함수 195개, 이벤트 120개)
+PASS 없는 함수
+PASS GEM300을 켜지 않고 GEM300 함수를 부르면 -10999와 그 까닭  (91개)
+== every
+PASS 이벤트를 XGEM 모양의 함수로 받기  (120개)
+PASS 이벤트를 람다로 받기  (120개)
+PASS 함수를 모두 부를 수 있고, Initialize 전에는 실패로 알림  (219개 )
+== gem
+PASS Initialize 전에 부르면 -10009
+PASS 없는 설정 파일은 -10012  (설정 파일이 없습니다: C:\GEM_Driver\nope.cfg)
+PASS XGEM의 프로젝트 파일이나 폴더를 가리키면 같은 폴더의 gem_config.json  (0 0 gem_config.json이 아니고, [XGEM]에 ProjectPath도 없습니다: C:\GEM_Driver\bin\x64\xgem_test_79684\gem\bad.cfg)
+PASS 틀린 설정 파일  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x64\xgem_test_79684\gem\bad.cfg
+JSON 오류: 값이 없음 (10번째))
+PASS Initialize  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x64\xgem_test_79684\gem\bad.cfg
+JSON 오류: 값이 없음 (10번째))
+PASS 두 번 부르면 -10001, Start 전에 다른 함수는 -10008
+PASS 설정 읽기
+PASS Start  (PORT에 쓸 수 없는 값: x (1~65535))
+PASS   Initialize와 Start의 이벤트
+PASS   다시 Start해도 0
+PASS GEMSetEstablish(1)을 부르기 전에는 연결되지 않음
+PASS GEMSetEstablish(1)
+PASS GEMSetVariable  (PORT에 쓸 수 없는 값: x (1~65535))
+PASS GEMGetVariable
+PASS GEMSetEvent
+PASS 숫자 변수에 숫자가 아닌 글자는 -30264  (F4 값 오류 "abc": 숫자가 아님: abc)
+PASS 없는 번호
+PASS 하나라도 틀리면 아무것도 바꾸지 않음
+PASS 이름으로 넣고 읽기  (StripId)
+PASS 한글 값
+PASS   서버에는 이 PC의 문자 코드로 감
+PASS 설정 파일의 한글 이름과 알람  (없는 변수 이름: none)
+PASS GEMSetAlarm
+PASS GEMGetAlarmInfo
+PASS 이벤트와 알람 켜고 끄기
+PASS GEMGetSVInfo
+PASS GEMGetECVInfo
+PASS 서버가 설정값을 바꿈: 물어보고 바꾼 뒤 한 번 알림
+PASS   서버가 받은 답
+PASS   음수로 답하면 바꾸지 않음
+PASS   서버에는 거절로 감  (2)
+PASS 장비 화면에서 바꾼 값 알리기
+PASS   바뀜
+PASS GEMReqAllECInfo
+PASS 원격 명령
+PASS   서버가 받은 답
+PASS   거절과 이유
+PASS   S2F49로 와도 같음
+PASS   S2F49의 답
+PASS 이미 답한 번호로 또 답하면 -10018
+PASS 화면 메시지
+PASS GEMSetTerminalMessage
+PASS GEMReqGetDateTime
+PASS 서버가 시각을 물어봄
+PASS 서버가 시각을 맞추라고 함
+PASS   답
+PASS GEMReqLoopback
+PASS 서버가 거절하면(F0) OnGEMErrorEvent
+PASS GEMReqLocal, Remote, Offline
+PASS   오프라인에서 서버에 묻는 함수는 -30010
+PASS GEMReqHostOffline
+PASS   서버가 온라인으로 바꿈(물어보지 않음)
+PASS   답
+PASS 통신을 끔
+PASS   꺼진 동안 바꾼 T3를 다음에 켤 때 씀  (온라인이 아닙니다)
+PASS   다시 켜면 이어짐
+PASS Stop  (Start를 먼저 부르세요)
+PASS   다시 Start하면 이어짐, 바꾼 T3도 남아 있음
+PASS Close한 뒤 다시 Initialize  (0 -10009 0 7 Initialize를 먼저 부르세요)
+== ask
+PASS 시작(connectAtStart: GEMSetEstablish 없이 연결)
+PASS 온라인
+PASS 오프라인 요청을 거절
+PASS   상태 그대로, 답은 거절  (1)
+PASS 받아들임
+PASS   답
+PASS 온라인 요청을 거절
+PASS   답
+PASS 받아들임
+PASS   답
+PASS 답하지 않으면 정한 시간(2초) 뒤에 거절  (1, 2003ms)
+PASS   늦게 답하면 -10018  (이미 답했거나 답할 시간이 지났습니다)
+== recipe
+PASS 시작
+PASS 서버가 레시피를 내림
+PASS   답
+PASS 서버가 레시피를 달라고 함
+PASS   답(없는 것은 빈 목록)
+PASS 삭제와 목록
+PASS   답
+PASS 장비에서 묻고 보내고 받기
+PASS   서버가 받은 것  (['R9' 1,2])
+PASS 항목형 레시피를 내림
+PASS   답
+PASS 항목형 레시피를 달라고 함
+PASS 장비에서 항목형 레시피 보내고 받기
+PASS   서버가 받은 것
+PASS 장비에서 레시피를 바꿨다고 알림(GEMSetPPChanged)
+PASS 파일로 주고받기: 시작
+PASS 서버가 레시피를 내림
+PASS   답
+PASS   다른 폴더에 쓰려는 이름은 묻지 않고 거절
+PASS   답
+PASS   없는 파일이면 -30023
+PASS 서버가 레시피를 달라고 함
+PASS   답(보낸 파일은 지워짐)  (['LINE1\R3' 88,89,90] [])
+PASS 장비에서 보내고 받기
+PASS   서버가 받은 것과 받은 파일  (['P\R5' 72,73])
+PASS   서버에 없는 레시피
+PASS 이름과 값이 있는 항목형 레시피
+PASS   답
+PASS   장비에서 보내고 받기
+PASS   서버가 받은 것
+== message
+PASS 시작
+PASS 메시지를 만들어 보내고 답을 받음
+PASS   서버가 받은 것  ([1,258 'ÇÑ±Û' [-2]])
+PASS   보낸 메시지의 번호는 없어짐
+PASS   답 읽기
+PASS 개수가 맞지 않으면 보내지 않음  (SetListItem에 적은 개수보다 많이 넣었습니다)
+PASS 서버가 보낸 메시지를 직접 처리(미리 정한 S99F1, S2F41)
+PASS   답
+PASS 답이 없는 메시지(oneWay)
+PASS   서버가 받음
+PASS 본문 없는 메시지
+PASS 서버가 거절하면(F0)
+PASS 글자 하나로 넣고 읽기  ({"t":"L","v":[{"t":"A","v":"A"},{"t":"U1","v":[3]}]})
+PASS   변수에 넣기: 없는 변수, 형식이 다른 변수(1101은 글자)는 거절  (변수 1101의 형식은 설정에 A로 되어 있는데 L를 넣으려고 함)
+PASS GEMSetVariables, GEMGetVariables  (변수 1101의 형식은 설정에 A로 되어 있는데 L를 넣으려고 함)
+PASS   숫자를 넣어도 설정에 적은 형식(글자)으로 보냄  (변수 1101의 형식은 설정에 A로 되어 있는데 L를 넣으려고 함)
+== port
+PASS 시작
+PASS CMSSetLPInfo: 처음 상태 정하기
+PASS 서버가 예약(Bind)
+PASS   답
+PASS 감지 센서 켜짐
+PASS 캐리어 놓임
+PASS 번호 읽음: 예약한 번호와 같으면 바로 확인
+PASS 슬롯 읽음: 예약한 것과 같으면 바로 확인
+PASS 쓰기 시작, 다 씀
+PASS 가져갈 수 있음
+PASS 치워짐
+PASS 다시 놓을 수 있음
+PASS 예약 없이 온 캐리어: 서버의 확인을 기다림
+PASS 서버가 번호 확인
+PASS 슬롯을 읽고 기다림
+PASS 서버가 슬롯 확인
+PASS   답
+PASS 캐리어 전체 읽기
+PASS   값
+PASS   범위 밖, 닫은 뒤
+PASS OpenGEMObject로 속성 읽기
+PASS 기판 수와 쓰임새
+PASS 서버가 돌려보냄: 물어봄
+     답 [0 []]
+PASS 가져감
+PASS 번호를 못 읽음
+PASS   서버가 번호를 알려 줌
+PASS   슬롯을 못 읽음
+PASS   서버가 돌려보냄(포트로)
+PASS 서버가 포트를 쓰지 않게 함
+     답 [0 []]
+PASS   다시 씀
+PASS 서버가 자동 반송으로 바꿈
+PASS   답
+PASS 자동 반송 신호: READY가 켜지면 막힘
+PASS   거절과 이유
+     답 [2 [[2 31 'DOOR OPEN']]]
+PASS 꼬리표 읽기
+     답 ['DATA1' [0 []]]
+PASS 꼬리표 쓰기
+     답 [1 [[5 'WRITE FAIL']]]
+PASS CMSReqChangeAccess
+PASS CMSReqChangeServiceStatus
+PASS CMSReqBind, CMSReqCancelBind
+PASS   할 수 없으면 0을 돌려주고 이벤트에 음수
+PASS 틀린 자리는 -30267
+PASS   번호로 불러도 됨  (FAILED DUE TO LACK OF MATERIAL: NO CARRIER AT PORT (코드 24))
+PASS 온라인 Local: 작업자에게 보여 주라고 알림
+PASS   작업자가 확인
+PASS   슬롯
+PASS   작업자가 돌려보냄
+PASS CMSReqCarrierReCreate
+== job
+PASS 시작
+PASS 서버가 잡을 만듦
+PASS   답
+PASS 서버가 컨트롤 잡을 만듦
+PASS CJReqSelect: 진행하기로 고름
+PASS PJSettingUpStart
+PASS PJSettingUpCompt: 자동 시작이면 시작하라고 함
+PASS PJSetState(3)
+PASS   같은 상태를 또 알려도 0
+PASS 서버의 일시 정지
+     답 ['P1' [True []]]
+PASS   멈췄음
+PASS 서버의 재개
+PASS   재개한 뒤 PJSetState(3)
+PASS P1 끝 → P2 준비
+PASS   끝난 잡에 또 알려도 0  (없는 프로세스 잡: NONE)
+PASS P2(수동 시작) 준비
+PASS 서버가 시작
+PASS   시작했음
+PASS P2 끝 → 컨트롤 잡도 끝
+PASS PJReqCreate, CJReqCreate
+PASS   같은 이름이면 이벤트에 음수
+PASS PJReqGetJob 등
+PASS 잡 전체 읽기
+PASS   컨트롤 잡
+PASS OpenGEMObject: 잡의 자재 목록  (OBJECT IDENTIFIER IN USE: Q1 (코드 11))
+PASS 고르면 수동 시작이라 기다림
+PASS 서버가 시작
+PASS PJReqCommand(STOP) → 멈춤
+PASS   멈췄음
+PASS CJReqHOQJob: 맨 앞으로
+PASS   고르면 바로 진행
+PASS 일시 정지와 재개
+PASS 서버가 컨트롤 잡을 취소하고 잡도 지움
+     답 [True [0 '']]
+PASS 서버가 중단(ABORT)
+     답 [True [0 '']]
+PASS 잡 만들기를 거절
+PASS   답
+PASS 명령을 거절
+PASS   답
+PASS 레시피 변수, 시작 방식, 처리 순서
+     답 [['B2'] [True []]] [True []]
+PASS 온라인 Local: 작업자에게 시작을 물어보라고 알림
+PASS   작업자가 시작
+PASS   준비가 끝나면 시작을 물어보라고 알림
+PASS   작업자가 시작
+PASS   시작했음
+PASS PJSetState(11): 중단했음
+== buffer
+PASS 시작
+PASS 서버가 보관 칸에 넣으라고 함
+PASS   답(나중에 끝남)
+PASS 보관 칸으로 옮김
+PASS   있는 자리
+PASS 슬롯을 읽기 전에 잡을 만들고 시작
+PASS 작업 자리로 옮겨 슬롯을 읽음
+PASS   서버가 확인
+PASS 잡 진행
+PASS 서버가 내보내라고 함
+PASS   답(나중에 끝남)
+PASS   취소했다가 다시
+PASS 내보내기 시작
+PASS 로드포트로 옮김
+PASS CMSReqCarrierIn: 다시 넣기
+PASS   치워짐 신호가 와도 캐리어 정보는 남음
+PASS 캐리어 정보 지우기
+== substrate
+PASS 시작
+PASS 꺼내서 옮기고 처리
+PASS 여러 장을 한꺼번에(한 칸씩 밀림)
+PASS   이벤트
+PASS   처리 상태
+PASS 번호를 읽음: 맞으면 확인된 상태
+PASS   다르면 서버의 확인을 기다림
+PASS   서버가 확인
+     답 [0 0 [] [0 []]]
+PASS   못 읽으면
+PASS   서버가 취소: 물어봄
+PASS 서버가 기판을 등록
+     답 ['Substrate:N1>' [['ObjID' 'N1'] ['SubstLocID' 'ALIGNER']] [0 []]]
+PASS 서버가 기판 정보를 고침
+     답 [0 0 [] [0 []]]
+PASS 서버가 기판 등록을 지움
+     답 [[] [0 []]]
+PASS 장비에서 등록하고 지움
+PASS   이미 있는 것을 또 등록하면 그대로 둠
+PASS   없는 것을 지우면 이벤트에 음수
+PASS 전체 읽기
+PASS 한 장 지우고 모두 지우기
+PASS 온라인 Local: 작업자가 확인
+PASS   작업자가 취소
+PASS 가동 상태(EPT)  (모르는 단위: NONE)
+PASS 자재 도착
+== restore
+PASS 시작
+PASS 로드포트, 캐리어, 기판, 잡
+PASS   서버에는 보고하지 않음
+PASS   캐리어
+PASS   기판
+PASS 하던 잡을 이어서 끝냄
+PASS 잡을 지우기
+PASS   모두 지우기
+== wrap
+PASS Initialize 전에 부르면 -10009와 까닭
+PASS 개수가 틀리거나 배열이 NULL이면 -10007
+PASS 시작
+PASS 원격 명령: 이름, 값, 답
+PASS   받은 값
+PASS   이벤트는 드라이버의 스레드 하나에서
+PASS 글자 배열: 넣고 BSTR, std::wstring으로 읽기  (가나)
+PASS   BSTR, char*, wchar_t* 배열로 넣기
+PASS 글자 하나 읽기  (5)
+PASS 레시피(바이트) 보내기  (['R1' 0,1,255])
+PASS   받기
+PASS   받은 값
+PASS 설정값 바꾸기
+PASS   받은 값
+PASS 직접 만든 메시지 보내기  ([5,4000000000 'TXT' 1,200 -7 1.5 True])
+PASS 직접 처리할 메시지 받기
+PASS   받은 값
+PASS 스레드 8개에서 한꺼번에 부르기  (0)
+PASS Stop, Close
+PASS 화면 스레드에서 쓰면 그 스레드로 옴, 받는 함수가 기다려도 다음 이벤트가 옴, 이벤트 안에서 지우기
+== life
+PASS 틀린 설정: -10013과 틀린 곳  (-10013 설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x64\xgem_test_79684\life_config\gem_config.json
+설정 오류
+ - 이벤트 번호 중복: 1
+ - 변수 7 형식 오류: Q9)
+PASS   xgem 항목의 이름이 틀려도  (-10013 모르는 항목 askOnlin)
+PASS 시작
+PASS 이벤트 안에서 Stop  (Start를 먼저 부르세요)
+PASS   다시 Start  (Start를 먼저 부르세요)
+PASS 이벤트 안에서 Close  (Initialize를 먼저 부르세요)
+PASS 12번 켜고 끄기
+PASS   핸들이 쌓이지 않음  (127 → 128)
+PASS 시작
+PASS 이벤트 안에서 지우기
+PASS 시작
+PASS 답하지 않은 요청이 있어도 바로 멈춤  (164 ms, 서버가 받은 것 오류 연결 끊김: 상대가 종료 요청)
+PASS   멈춘 뒤에 답하면 거절
+PASS 두 대를 함께
+PASS   서로 섞이지 않음
+PASS   하나를 꺼도 다른 것은 그대로
+PASS   같은 포트로 또 켜면 -10034  (이미 실행 중입니다. 같은 설정을 쓰는 프로그램이나 GemDriver.exe가 켜져 있는지 확인하세요.)
+PASS 시작
+PASS 처리가 늦어도 이벤트는 빠짐없이 차례대로
+== random
+     random_b: 함수 14445번(성공 6167), 서버 요청 242번, 이벤트 98가지, 가장 오래 걸린 함수 226ms
+     random_a: 함수 13455번(성공 5877), 서버 요청 566번, 이벤트 96가지, 가장 오래 걸린 함수 94ms
+PASS 기본 GEM300 설정에 무작위 함수와 서버 요청
+PASS 보관 칸이 있고 모두 물어보는 설정에 무작위 함수와 서버 요청
+== client
+PASS 예제 xgem_sample_cs.exe
+PASS 예제 xgem_sample_vb.exe
+PASS 예제 xgem_sample_mfc.exe
+PASS 예제 xgem_sample_mfc_mbcs.exe
+PASS 모의 서버(GemHost.exe)로 예제에 명령 주기
+통과 310, 실패 0
+exit 0
