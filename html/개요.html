@@ -30,37 +30,31 @@ pre { margin: 0; padding: 12px 14px; background: var(--head); border-radius: 6px
 <section>
 <p>반도체 장비 프로그램을 고객사 공장의 서버(MES)에 연결하는 드라이버입니다. 상용 제품인 XGEM을 사지 않고 쓰려고 AI로 직접 만들었습니다.</p>
 <pre>장비 프로그램  ←(함수, 이벤트)→  GemDriver  ←(SECS/GEM 통신)→  고객사 서버</pre>
-<nav><span>1. <a href="#1-무엇을-하는-프로그램인가">무엇을 하는 프로그램인가</a></span><span>2. <a href="#2-왜-만들었나">왜 만들었나</a></span><span>3. <a href="#3-기능">기능</a></span><span>4. <a href="#4-라이브러리와-파일">라이브러리와 파일</a></span><span>5. <a href="#5-무엇으로-만들었나">무엇으로 만들었나</a></span><span>6. <a href="#6-현재-상태">현재 상태</a></span></nav>
+<nav><span>1. <a href="#1-왜-만들었나">왜 만들었나</a></span><span>2. <a href="#2-기능">기능</a></span><span>3. <a href="#3-라이브러리와-파일">라이브러리와 파일</a></span><span>4. <a href="#4-무엇으로-만들었나">무엇으로 만들었나</a></span><span>5. <a href="#5-현재-상태">현재 상태</a></span></nav>
 </section>
 <section>
-<h2 id="1-무엇을-하는-프로그램인가">1. 무엇을 하는 프로그램인가</h2>
-<p>고객사 공장의 서버는 장비마다 상태와 결과를 모으고 작업을 지시합니다. 이때 쓰는 반도체 업계의 통신 규격이 <b>SECS/GEM</b>이고, 캐리어와 작업 순서까지 서버가 관리하도록 넓힌 것이 <b>GEM300</b>입니다.</p>
-<p>이 규격은 메시지 종류와 지켜야 할 순서가 많습니다. GemDriver가 그 부분을 맡으므로 장비 프로그램은 함수만 부르면 됩니다.</p>
-<div class="scroll"><table><thead><tr><th>장비 프로그램이 할 일</th><th>GemDriver가 할 일</th></tr></thead><tbody><tr><td>값이 바뀌면 넣고, 일이 생기면 이벤트를 부름</td><td>서버가 요청한 형식으로 묶어서 보냄</td></tr><tr><td>서버의 명령을 이벤트로 받아 장비를 움직임</td><td>명령을 받아 전하고, 장비 프로그램의 답을 서버에 보냄</td></tr><tr><td>온라인, 오프라인을 고름</td><td>접속, 재접속, 상태 조회에 답하기, 로그 남기기</td></tr></tbody></table></div>
-</section>
-<section>
-<h2 id="2-왜-만들었나">2. 왜 만들었나</h2>
+<h2 id="1-왜-만들었나">1. 왜 만들었나</h2>
 <ul><li><b>상용 드라이버를 사지 않으려고.</b> 라이선스 키 없이 씁니다.</li><li><b>XGEM을 쓰던 사람이 쉽게 쓰게 하려고.</b> 함수 195개와 이벤트 120개의 이름과 인자 순서를 XGEM 설명서와 같게 했습니다. 쓰던 프로그램은 코드 몇 줄과 설정 파일만 바꾸면 됩니다.</li></ul>
 <p>소스 코드가 모두 우리에게 있어서, 고객사마다 다른 요구에 맞춰 직접 고칠 수 있는 것도 장점입니다.</p>
 </section>
 <section>
-<h2 id="3-기능">3. 기능</h2>
+<h2 id="2-기능">2. 기능</h2>
 <div class="scroll"><table><thead><tr><th>기능</th><th>내용</th></tr></thead><tbody><tr><td>서버와 통신</td><td>이더넷(HSMS)과 직렬(SECS-I). 끊기면 다시 연결함</td></tr><tr><td>보고</td><td>변수 값, 이벤트, 알람. 서버가 켠 것만 보냄</td></tr><tr><td>서버의 명령</td><td>시작·정지 같은 원격 명령, 설정값 바꾸기, 시각 맞추기, 화면 메시지</td></tr><tr><td>레시피</td><td>서버와 주고받기, 목록, 지우기</td></tr><tr><td>끊긴 동안의 보고</td><td>저장했다가 서버가 요청하면 보냄. 기본은 꺼짐</td></tr><tr><td>스트립 맵</td><td>서버에서 스트립 정보와 맵을 받고, 맵을 올림</td></tr><tr><td>GEM300</td><td>로드포트와 캐리어, 프로세스 잡과 컨트롤 잡, 기판 위치 추적, 가동 상태</td></tr><tr><td>로그</td><td>주고받은 메시지를 날짜별 파일로 남김</td></tr></tbody></table></div>
 <p>GEM300은 고객사가 요구할 때만 설정에서 켭니다. 스트립 맵은 XGEM 이름이 아닌 별도 함수로 씁니다(<a href="API문서.html#5-xgem-이름을-쓰지-않는-함수">API 문서의 5번</a>).</p>
 </section>
 <section>
-<h2 id="4-라이브러리와-파일">4. 라이브러리와 파일</h2>
+<h2 id="3-라이브러리와-파일">3. 라이브러리와 파일</h2>
 <p>장비 프로그램에 넣는 것은 드라이버 하나와, 언어에 맞는 연결 파일 하나입니다.</p>
 <div class="scroll"><table><thead><tr><th>파일</th><th>하는 일</th><th>필요할 때</th></tr></thead><tbody><tr><td><code class="w">GemDriver.dll</code></td><td>본체. 통신과 GEM 처리를 모두 함</td><td>항상</td></tr><tr><td><code class="w">gem_config.json</code></td><td>서버 주소, 변수·이벤트·알람 번호</td><td>항상</td></tr><tr><td><code class="w">XGemNet.dll</code></td><td>본체를 XGEM과 같은 이름으로 부르게 함</td><td>C#, VB.NET</td></tr><tr><td><code class="w">XGem.h</code></td><td>위와 같음</td><td>VC++ (MFC)</td></tr><tr><td><code class="w">GemDriver.exe</code></td><td>설정 파일 검사. DLL 대신 따로 켜 두고 쓸 수도 있음</td><td>필요하면</td></tr><tr><td><code class="w">GemHost.exe</code></td><td>고객사 서버를 흉내 냄. 서버 없이 시험할 때 씀</td><td>개발할 때</td></tr></tbody></table></div>
 <p>DLL은 64비트와 32비트가 있고, 장비 프로그램과 같은 것을 씁니다. XGEM 이름을 쓰지 않는 더 단순한 함수(C, C++, C#)도 있습니다.</p>
 </section>
 <section>
-<h2 id="5-무엇으로-만들었나">5. 무엇으로 만들었나</h2>
+<h2 id="4-무엇으로-만들었나">4. 무엇으로 만들었나</h2>
 <div class="scroll"><table><thead><tr><th>부분</th><th>쓴 것</th></tr></thead><tbody><tr><td>본체</td><td>C++17. Windows에 들어 있는 라이브러리만 써서 따로 설치할 것이 없음</td></tr><tr><td>C#, VB.NET 연결</td><td>.NET Framework 4</td></tr><tr><td>가져다 쓴 오픈소스</td><td><a href="https://github.com/735754647/secs4netcpp">secs4netcpp</a>(C++, MIT). JSON 읽기, 메시지 변환의 뼈대, SML(메시지를 글로 적는 방식) 읽기를 고쳐서 넣음</td></tr><tr><td>직접 만든 것</td><td>통신(HSMS, SECS-I), GEM, GEM300, XGEM과 이름이 같은 함수</td></tr><tr><td>시험에만 쓴 것</td><td><a href="https://github.com/bparzella/secsgem">secsgem</a>(Python). 고객사 서버 역할. 드라이버에는 들어 있지 않음</td></tr><tr><td>빌드</td><td>Visual Studio 2019 이상</td></tr></tbody></table></div>
 <ul><li>프로그램을 남에게 줄 때는 <code>THIRD_PARTY_NOTICES.txt</code>(secs4netcpp의 라이선스)를 함께 줍니다.</li><li>XGEM의 코드나 파일은 들어 있지 않고, 이름만 맞췄습니다. 회사 밖에 팔거나 나눠 주기 전에 XGEM 사용 계약을 법무 담당자에게 확인하세요.</li></ul>
 </section>
 <section>
-<h2 id="6-현재-상태">6. 현재 상태</h2>
+<h2 id="5-현재-상태">5. 현재 상태</h2>
 <p>PC 안에서 한 시험 1,047개 항목은 모두 통과했습니다. <b>실제 장비와 고객사 서버에는 아직 연결해 보지 않았습니다.</b> 현장에 쓰기 전에 할 일입니다.</p>
 <ul><li>고객사 통신 사양서, SEMI 표준 원문과 대조</li><li>장비 1대로 고객사 서버에 연결해 시험</li><li>72시간 이상 연속 운전</li></ul>
 <p>더 볼 문서입니다.</p>
