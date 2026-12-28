@@ -12,7 +12,7 @@
 |---|---|
 | [개요](https://github.com/hitshy807/gem/blob/docs/개요.md) | 현재 상태, 왜 만들었는지, 기능, 라이브러리 |
 | [사용설명서](https://github.com/hitshy807/gem/blob/docs/사용설명서.md) | 돌려 보기, 내 프로그램에 넣기, 설정 파일, 고객사 서버에 연결하기, 잘 안 될 때 |
-| [API 문서](https://github.com/hitshy807/gem/blob/docs/API문서.md) | 함수 195개와 이벤트 120개, 번호의 뜻, 설정 항목 |
+| [API 문서](https://github.com/hitshy807/gem/blob/docs/API문서.md) | 함수 195개와 이벤트 120개의 요청, 응답, 예시. 번호의 뜻, 설정 항목 |
 | [시험 결과](https://github.com/hitshy807/gem/blob/docs/시험결과.md) | 무엇을 어떻게 시험했는지, 아직 확인하지 못한 것 |
 
 ## 빌드
