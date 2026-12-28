@@ -19,6 +19,7 @@ static const Json& get(const Json& d, const char* k) { const Json* v = d.find(k)
 static std::string text(const Json& d, const char* k, const char* def) { const Json* v = d.find(k); return v ? v->text() : def; }
 static int64 number(const Json& d, const char* k, int64 def) { const Json* v = d.find(k); return v ? v->integer() : def; }
 static bool yes(const Json& d, const char* k, bool def) { const Json* v = d.find(k); return v ? v->truth() : def; }
+static std::string plain(const Json& d, const char* k) { const std::string s = get(d, k).text(); toLatin1(s, true); return s; } // 영문 자리: 넣을 수 없는 글자가 있으면 오류
 static int small(const Json& d, const char* k) { const int64 n = get(d, k).integer(); if (n < 0 || n > 255) throw Error(std::string("'") + k + "' 값은 0~255"); return (int)n; }
 static Values values(const Json* o) { Values r; if (o) for (const auto& m : o->members()) { int64 id; if (!parseInt(m.first, id)) throw Error("변수 번호가 아님: " + m.first); r.push_back({ id, Val(m.second) }); } return r; }
 
@@ -71,16 +72,16 @@ Json Api::slow(const std::string& cmd, const Json& d)
         if (const Json* t = d.find("sml")) { const SmlMessage x = parseSmlMessage(t->text()); if (!yes(d, "wait", x.wait)) { gem.send(x.stream, x.function, x.body); return Json(); } const Message r = gem.request(x.stream, x.function, x.body); return "S" + str(r.stream) + "F" + str(r.function) + (r.body ? "\n" + writeSml(r.body) : "\n") + "."; } // SML로 보내면 답도 SML
         const int s = small(d, "s"), f = small(d, "f"); if (s > 127) throw Error("'s' 값은 0~127"); const Json* b = d.find("body"); const Item body = b ? Item::fromJson(*b) : Item(); if (!yes(d, "wait", true)) { gem.send(s, f, body); return Json(); } const Message r = gem.request(s, f, body); return r.body ? r.body.toJson() : Json();
     }
-    if (cmd == "lotInfo") return strip::parse(gem.request(14, 1, strip::lotInfoRequest(get(d, "strip").text())).body);
-    if (cmd == "mapDownload") return strip::parse(gem.request(14, 1, strip::mapRequest(get(d, "strip").text())).body);
+    if (cmd == "lotInfo") return strip::parse(gem.request(14, 1, strip::lotInfoRequest(plain(d, "strip"))).body);
+    if (cmd == "mapDownload") return strip::parse(gem.request(14, 1, strip::mapRequest(plain(d, "strip"))).body);
     if (cmd == "mapUpload")
     {
-        const Json& map = get(d, "map"); std::vector<std::string> codes; if (map.isString()) { for (wchar_t w : wide(map.text())) codes.push_back(narrow(std::wstring(1, w))); } else for (const auto& x : map.items()) codes.push_back(x.text());
-        return strip::parse(gem.request(14, 3, strip::mapUpload(get(d, "strip").text(), get(d, "operation").text(), small(d, "origin"), get(d, "rows").integer(), get(d, "cols").integer(), get(d, "block").integer(), codes)).body);
+        const Json& map = get(d, "map"); std::vector<std::string> codes; if (map.isString()) { for (wchar_t w : wide(map.text())) codes.push_back(narrow(std::wstring(1, w))); } else for (const auto& x : map.items()) codes.push_back(x.text()); for (const auto& x : codes) toLatin1(x, true); const int64 block = get(d, "block").integer(); if (block < 0 || block > 0xFFFFFFFFLL) throw Error("'block' 값은 0~4294967295");
+        return strip::parse(gem.request(14, 3, strip::mapUpload(plain(d, "strip"), plain(d, "operation"), small(d, "origin"), get(d, "rows").integer(), get(d, "cols").integer(), block, codes)).body);
     }
-    if (cmd == "terminal") return gem.request(10, 1, Item::L(Item::B((int)number(d, "tid", 0)), Item::A(get(d, "text").text()))).body.integer();
-    if (cmd == "recipeRequest") return gem.requestRecipe(get(d, "ppid").text(), yes(d, "formatted", false));
-    return yes(d, "formatted", false) ? gem.uploadFormatted(get(d, "ppid").text()) : gem.uploadRecipe(get(d, "ppid").text());
+    if (cmd == "terminal") return gem.request(10, 1, Item::L(Item::B((int)number(d, "tid", 0)), Item::A(plain(d, "text")))).body.integer();
+    if (cmd == "recipeRequest") return gem.requestRecipe(plain(d, "ppid"), yes(d, "formatted", false));
+    return yes(d, "formatted", false) ? gem.uploadFormatted(plain(d, "ppid")) : gem.uploadRecipe(plain(d, "ppid"));
 }
 
 } // namespace gem

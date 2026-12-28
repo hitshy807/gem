@@ -30,6 +30,10 @@ Item asc(const std::string& s)
     if (plain(s)) return Item::A(s); const std::wstring w = wide(s); const int n = WideCharToMultiByte(CP_ACP, 0, w.data(), (int)w.size(), 0, 0, 0, 0); std::string b(n, 0); WideCharToMultiByte(CP_ACP, 0, w.data(), (int)w.size(), &b[0], n, 0, 0); return Item::raw(Fmt::A, b);
 }
 std::string coded(const std::string& s) { return plain(s) ? s : fromLatin1(asc(s).raw()); } // 설정 파일의 한글도 이 PC의 문자 코드로 서버에 가도록 미리 바꿔 둔다. textOf(Json)이 되돌린다
+Json coded(const Json& j) // 안에 든 글자를 모두
+{
+    if (j.isString()) return Json(coded(j.text())); if (j.isArray()) { Json r = Json::array(); for (const auto& x : j.items()) r.add(coded(x)); return r; } if (!j.isObject()) return j; Json r = Json::object(); for (const auto& m : j.members()) r.set(m.first, coded(m.second)); return r;
+}
 std::string textOf(const Item& i) // 값 하나를 글자로. 숫자가 여럿이면 빈칸으로 잇고, 목록이면 JSON
 {
     if (!i) return ""; if (i.isList()) return i.toJson().dump(); if (i.type() == Fmt::A || i.type() == Fmt::J) return readable(i.raw()); if (i.type() == Fmt::W || i.count() < 2) return i.text(); Names v; for (int k = 0; k < i.count(); k++) v.push_back(i.value(k).text()); return join(v, " ");
@@ -68,28 +72,11 @@ struct In // 함수가 받은 인자
     std::vector<Json> errors(std::size_t codes, std::size_t texts) const { std::vector<Json> r; const Numbers c = is(codes); const Names t = ss(texts); for (std::size_t k = 0; k < c.size(); k++) r.push_back(Json::object({ { "code", c[k] }, { "text", k < t.size() ? t[k] : "" } })); return r; } // 거절한 이유들
 };
 
-struct Options // 설정 파일의 "xgem"
-{
-    bool askOffline = false, askOnline = false, recipeFiles = false, namedParameters = false, verifyControlJobs = false, autoSelect = false, connectAtStart = false; std::string recipeFolder = "XWork\\Recipe", recipeSeparator = "\\", codeType = "U2"; Names messages, oneWay;
-};
-Options optionsOf(const Json& j)
-{
-    Options o; if (!j) return o; for (const auto& m : j.members())
-    {
-        const std::string& k = m.first; const Json& v = m.second; Fmt f;
-        if (k == "askOffline") o.askOffline = v.truth(); else if (k == "askOnline") o.askOnline = v.truth(); else if (k == "recipeFiles") o.recipeFiles = v.truth(); else if (k == "namedParameters") o.namedParameters = v.truth(); else if (k == "verifyControlJobs") o.verifyControlJobs = v.truth(); else if (k == "autoSelect") o.autoSelect = v.truth(); else if (k == "connectAtStart") o.connectAtStart = v.truth();
-        else if (k == "recipeFolder") o.recipeFolder = v.text(); else if (k == "recipeSeparator") { o.recipeSeparator = v.text(); if (o.recipeSeparator.empty()) throw Error("recipeSeparator가 비어 있음"); } else if (k == "codeType") { o.codeType = v.text(); if (!parseFmt(o.codeType, f) || f == Fmt::L) throw Error("codeType은 U2, U4, A 같은 형식 이름"); }
-        else if (k == "messages" || k == "oneWay") { Names n; for (const auto& x : v.items()) { int64 s = 0, g = 0; const auto p = split(upper(x.text()), 'F'); if (p.size() != 2 || p[0].size() < 2 || p[0][0] != 'S' || !parseInt(p[0].substr(1), s) || !parseInt(p[1], g) || s < 1 || s > 127 || g < 1 || g > 255 || g % 2 == 0) throw Error(k + "에는 S2F21처럼 묻는 쪽 메시지(홀수)를 적습니다: " + x.text()); n.push_back("S" + str(s) + "F" + str(g)); } (k == "messages" ? o.messages : o.oneWay) = n; }
-        else throw Error("모르는 항목 " + k);
-    }
-    return o;
-}
-
 class XGem : public std::enable_shared_from_this<XGem>
 {
     struct Event { std::string name, args; }; struct Place { std::string loc; int transfer = 0, automatic = 0, reserved = 0, associated = 0; std::string carrier; }; struct Piece { std::string loc; int where = 0, process = 0, reading = 0, type = 0; }; typedef std::function<void(XGem&, const In&, Json&)> Function;
     const Callback cb; void* const user; const std::intptr_t handle; Queue<Event> out{ 100000 }; Threads caller; std::atomic<DWORD> callerId{ 0 }; std::atomic<bool> closed{ false }, lost{ false };
-    std::mutex life; std::atomic<int> state{ 0 }; std::string project; Options opt; std::map<std::string, std::string> params; bool changed = false; // life: 시작과 끝을 한 번에 하나씩. params: GEMSetParam으로 바꾼 값
+    std::mutex life; std::atomic<int> state{ 0 }; std::string project; XgemConfig opt; std::map<std::string, std::string> params; bool changed = false; // life: 시작과 끝을 한 번에 하나씩. params: GEMSetParam으로 바꾼 값
     std::mutex m; DriverP d; std::shared_ptr<Workers> jobs, replies; std::string error; int64 last = 0; std::map<int64, HostRequestP> asking; std::map<int64, std::string> starts; std::map<int64, ObjectP> objects;                      // m: 아래의 것들. starts: 서버가 아니라 드라이버가 물어본 잡 시작
     bool network = false, linked = false, talking = false; int comm = 1, control = 1; std::map<int, Place> ports; std::map<std::string, std::string> bound, maps; std::set<std::string> inbound, batches; std::map<std::string, int> pjs, cjs, ended; std::map<std::string, Piece> pieces; // 마지막으로 알린 상태
     std::map<std::string, Json> revived; std::map<std::string, int64> byName; std::map<int64, Fmt> variables; std::set<int64> constants, events, alarms;
@@ -152,7 +139,7 @@ class XGem : public std::enable_shared_from_this<XGem>
     void pjTold(const Json& j)
     {
         const std::string a = text(j, "action"), id = text(j, "job"); const int s = num(j, "state");
-        if (a == "created") { ended.erase(id); pjs[id] = 0; push("OnPJCreated", pjArgs(j)); push("OnPJStateChanged", { id, 0 }); } else if (a == "restored") { ended.erase(id); pjs[id] = s; } else if (a == "params" || a == "slotEmpty") {}
+        if (a == "created" || a == "removed") revived.erase(id); if (a == "created") { ended.erase(id); pjs[id] = 0; push("OnPJCreated", pjArgs(j)); push("OnPJStateChanged", { id, 0 }); } else if (a == "restored") { ended.erase(id); pjs[id] = s; } else if (a == "params" || a == "slotEmpty") {}
         else if (a == "setupReady") push("OnPJSettingUpStart", { id }); else if (a == "startReady") { starts[++last] = id; while (starts.size() > 1000) starts.erase(starts.begin()); push("OnPJReqCommand", { last, id, 1 }); } // 시작할 차례라고 서버의 명령과 같은 모양으로 묻는다. 받아들이면 PJSetState(3)이 온다
         else if (a == "removed") { const int end = s == 0 ? 12 : s == 4 ? 17 : s; pjs.erase(id); if (ended.size() > 1000) ended.clear(); ended[id] = end; push("OnPJStateChanged", { id, end }); push("OnPJDeleted", { id }); }
         else { if (pjs[id] != s) { pjs[id] = s; push("OnPJStateChanged", { id, s }); } if (a == "waiting" && control != 5) push("OnPJManualStartDisplay", { id }); }
@@ -166,7 +153,7 @@ class XGem : public std::enable_shared_from_this<XGem>
     void spot(const std::string& loc, int on) { push(batches.count(loc) ? "OnSTSBatchLocStateChanged" : "OnSTSSubstLocStateChanged", { loc, on }); }
     void pieceTold(const Json& j)
     {
-        const std::string a = text(j, "action"), id = text(j, "substrate"); if (a == "removed") { push("OnSTSSubstrateDeleted", { id }); spot(text(j, "location"), 0); pieces.erase(id); return; } Piece& p = pieces[id]; const Piece old = p; p.loc = text(j, "location"); p.where = num(j, "where"); p.process = num(j, "process"); p.reading = num(j, "idStatus"); p.type = swapType(num(j, "type")); if (a == "restored") return;
+        const std::string a = text(j, "action"), id = text(j, "substrate"); if (a == "removed") { push("OnSTSSubstrateDeleted", { id }); spot(text(j, "location"), 0); pieces.erase(id); return; } if (a != "created" && a != "restored" && !pieces.count(id)) for (auto i = pieces.begin(); i != pieces.end(); ++i) if (i->second.loc == text(j, "location")) { const Piece was = i->second; pieces.erase(i); pieces[id] = was; break; } Piece& p = pieces[id]; const Piece old = p; p.loc = text(j, "location"); p.where = num(j, "where"); p.process = num(j, "process"); p.reading = num(j, "idStatus"); p.type = swapType(num(j, "type")); if (a == "restored") return;
         if (a == "created") { push("OnSTSSubstrateCreated", { p.loc, id, p.type, p.where, p.process }); spot(p.loc, 1); return; } if (p.loc != old.loc) { spot(old.loc, 0); spot(p.loc, 1); } if (p.loc != old.loc || p.where != old.where) push("OnSTSTransportChanged", { p.loc, id, p.where }); if (p.process != old.process) push("OnSTSProcessingChanged", { p.loc, id, p.process });
         if (p.reading == old.reading) return; if (a == "idOk" && old.reading == 1) push("OnSTSConfirmSucceeded", { p.loc, id, text(j, "read") }); if (a == "idFailed") push("OnSTSConfirmFailed", { p.loc, id }); push("OnSTSReadingChanged", { p.loc, id, p.reading }); if (a == "idWaiting" && control != 5) push("OnSTSConfirmDisplay", { p.loc, id, text(j, "read") });
     }
@@ -186,7 +173,7 @@ class XGem : public std::enable_shared_from_this<XGem>
     void asked(const HostRequestP& q)
     {
         const std::string& n = q->name; const Json& j = q->data;
-        if (q->kind == HostRequest::Command) { Names a, b; for (const auto& x : q->params) { a.push_back(x.first); b.push_back(textOf(x.second)); } push("OnGEMReqRemoteCommand", { keep(q), n, (int)a.size(), a, b }); return; }
+        if (q->kind == HostRequest::Command) { Names a, b; for (const auto& x : q->params) { a.push_back(textOf(Json(x.first))); b.push_back(textOf(x.second)); } push("OnGEMReqRemoteCommand", { keep(q), textOf(Json(n)), (int)a.size(), a, b }); return; }
         if (q->kind == HostRequest::Passthrough)
         {
             const Message& p = q->message; const Item& b = p.body; if (std::find(opt.messages.begin(), opt.messages.end(), n) != opt.messages.end()) { const int64 o = hold(b); push("OnSECSMessageReceived", { o, p.stream, p.function, keep(q) }); return; }
@@ -267,7 +254,7 @@ class XGem : public std::enable_shared_from_this<XGem>
     DriverP on() { const DriverP x = driver(); if (!x) throw Refusal(state == 0 ? NotOpen : NotRunning, state == 0 ? "Initialize를 먼저 부르세요" : "Start를 먼저 부르세요"); return x; }
     ObjectP object(int64 id) { std::lock_guard<std::mutex> l(m); const auto i = objects.find(id); if (i == objects.end()) throw Refusal(BadMessage, "없는 번호 " + str(id)); return i->second; }
     void release(int64 id) { std::lock_guard<std::mutex> l(m); objects.erase(id); }
-    Json g300(const std::string& cmd, const Json& j = Json::object()) { const DriverP x = on(); if (!x->eq->g300) throw Refusal(NotSupported, "설정에서 gem300.enabled가 꺼져 있습니다"); return core(BadState, [&] { return x->eq->g300->api(cmd, j); }); }
+    Json g300(const std::string& cmd, const Json& j = Json::object()) { const DriverP x = on(); if (!x->eq->g300) throw Refusal(NotSupported, "설정에서 gem300.enabled가 꺼져 있습니다"); return core(BadState, [&] { return x->eq->g300->api(cmd, coded(j)); }); }
     std::pair<int, Place> portOf(const std::string& loc) { std::lock_guard<std::mutex> l(m); for (const auto& p : ports) if (p.second.loc == loc) return p; int64 n; if (parseInt(loc, n)) { const auto p = ports.find((int)n); if (p != ports.end()) return *p; } return std::make_pair(0, Place()); }
     std::pair<int, Place> needPort(const std::string& loc) { on(); const auto p = portOf(loc); if (p.first == 0) throw Refusal(BadPort, "없는 로드포트: " + loc); return p; }
     std::string placeOf(const std::string& loc) { const auto p = portOf(loc); return p.first ? p.second.loc : loc; }
@@ -303,13 +290,13 @@ class XGem : public std::enable_shared_from_this<XGem>
         params.clear(); const std::string f = paramFile(c); if (!exists(f)) return; try { const Json saved = Json::parse(readFile(f)); for (const auto& p : saved.members()) if (paramOf(c, p.first) == text(p.second, "file")) { Config probe = c; applyParam(probe, p.first, text(p.second, "value")); params[p.first] = text(p.second, "value"); } } catch (const std::exception&) {}
     }
     void saveParams(const Config& file) { Json j = Json::object(); for (const auto& p : params) j.set(p.first, Json::object({ { "file", paramOf(file, p.first) }, { "value", p.second } })); makeFolders(file.dataDir); writeFile(paramFile(file), j.dump()); }
-    std::shared_ptr<Config> read(Options& o) { std::shared_ptr<Config> c; try { c = loadConfig(project); o = optionsOf(c->xgem); } catch (const std::exception& e) { throw Refusal(BadFile, e.what()); } o.recipeFolder = combine(folderOf(project), o.recipeFolder); return c; }
-    void initialize(const std::string& given) { std::lock_guard<std::mutex> l(life); if (state != 0) throw Refusal(AlreadyOpen, "이미 Initialize를 불렀습니다"); project = projectOf(given); Options o; const auto c = read(o); loadParams(*c); opt = o; setState(1); }
+    std::shared_ptr<Config> read(XgemConfig& o) { std::shared_ptr<Config> c; try { c = loadConfig(project); o = c->xgem; } catch (const std::exception& e) { throw Refusal(BadFile, e.what()); } o.recipeFolder = combine(folderOf(project), o.recipeFolder); return c; }
+    void initialize(const std::string& given) { std::lock_guard<std::mutex> l(life); if (state != 0) throw Refusal(AlreadyOpen, "이미 Initialize를 불렀습니다"); project = projectOf(given); XgemConfig o; const auto c = read(o); loadParams(*c); opt = o; setState(1); }
     void start()
     {
-        std::lock_guard<std::mutex> l(life); if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); if (state == 4) return; Options o; const auto c = read(o); applyParams(*c); opt = o; // Stop한 사이에 설정 파일을 고쳤을 수 있으므로 다시 읽는다
+        std::lock_guard<std::mutex> l(life); if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); if (state == 4) return; XgemConfig o; const auto c = read(o); applyParams(*c); opt = o; // Stop한 사이에 설정 파일을 고쳤을 수 있으므로 다시 읽는다
         for (const char* x : { "S2F17", "S2F31", "S7F1", "S7F3", "S7F5", "S7F17", "S7F19", "S7F23", "S7F25" }) c->passthrough.push_back(x); c->passthrough.insert(c->passthrough.end(), o.messages.begin(), o.messages.end()); c->askFirst = { "S2F15", "S3F17", "S3F25", "S3F27", "S14F19", "S16F5", "S16F23", "S16F25", "S16F27", "S16F29" }; if (o.askOffline) c->askFirst.push_back("S1F15"); if (o.askOnline) c->askFirst.push_back("S1F17");
-        std::map<std::string, int64> names; for (auto& v : c->variables) { names.insert({ v.name, v.id }); v.name = coded(v.name); v.unit = coded(v.unit); } for (auto& v : c->constants) { names.insert({ v.name, v.id }); v.name = coded(v.name); v.unit = coded(v.unit); } for (auto& v : c->events) v.name = coded(v.name); for (auto& v : c->alarms) v.text = coded(v.text);
+        std::map<std::string, int64> names; for (auto& v : c->variables) { names.insert({ v.name, v.id }); v.name = coded(v.name); v.unit = coded(v.unit); } for (auto& v : c->constants) { names.insert({ v.name, v.id }); v.name = coded(v.name); v.unit = coded(v.unit); } for (auto& v : c->events) v.name = coded(v.name); for (auto& v : c->alarms) v.text = coded(v.text); c->model = coded(c->model); c->softwareRevision = coded(c->softwareRevision); for (auto& v : c->commands) { v.name = coded(v.name); for (auto& q : v.parameters) q = coded(q); } for (auto& v : c->gem300.loadPorts) v.location = coded(v.location); for (auto& v : c->gem300.locations) v = coded(v); for (auto& v : c->gem300.eptModules) v = coded(v); for (auto& v : c->gem300.buffers) v.id = coded(v.id);
         Gem300Config& g = c->gem300; g.confirmJobs = true; g.checkRecipe = false; g.programSelects = !o.autoSelect; g.programStarts = true; g.startBeforeSlotMap = !g.buffers.empty(); DriverP x; try { x = boot(c); } catch (const std::exception& e) { throw Refusal(StartFailed, e.what()); }
         {
             std::lock_guard<std::mutex> k(m); network = o.connectAtStart; linked = talking = false; comm = 1; control = (int)x->eq->control(); asking.clear(); starts.clear(); ports.clear(); bound.clear(); maps.clear(); inbound.clear(); batches.clear(); pjs.clear(); cjs.clear(); ended.clear(); pieces.clear(); revived.clear(); byName.clear(); variables.clear(); constants.clear(); events.clear(); alarms.clear(); slots = g.slots; changed = false;
@@ -322,29 +309,31 @@ class XGem : public std::enable_shared_from_this<XGem>
         started(x, project); setState(4); std::lock_guard<std::mutex> k(m); push("OnGEMControlStateChanged", { control }); commNow();
     }
     void halt(DriverP& x) { const auto q = std::make_pair(jobs, replies); shut(x); std::lock_guard<std::mutex> l(m); jobs = replies = 0; }
-    void stop()
+    void stop() { std::lock_guard<std::mutex> l(life); stopNow(); }
+    void stopNow() // life를 쥐고 부른다
     {
-        std::lock_guard<std::mutex> l(life); if (state != 4) throw Refusal(state == 0 ? NotOpen : NotStarted, "Start하지 않았습니다"); DriverP x; { std::lock_guard<std::mutex> k(m); x = d; } x->eq->flush(3000); { std::lock_guard<std::mutex> k(m); d = 0; } halt(x); x = 0;
+        if (state != 4) throw Refusal(state == 0 ? NotOpen : NotStarted, "Start하지 않았습니다"); DriverP x; { std::lock_guard<std::mutex> k(m); x = d; } x->eq->flush(3000); { std::lock_guard<std::mutex> k(m); d = 0; } halt(x); x = 0;
         { std::lock_guard<std::mutex> k(m); asking.clear(); starts.clear(); network = linked = talking = false; commNow(); } setState(1);
     }
-    void close() { if (state == 4) stop(); std::lock_guard<std::mutex> l(life); if (state == 0) return; setState(0); std::lock_guard<std::mutex> k(m); objects.clear(); }
+    void close() { std::lock_guard<std::mutex> l(life); if (state == 4) stopNow(); if (state == 0) return; setState(0); std::lock_guard<std::mutex> k(m); objects.clear(); }
     void establish(bool yes)
     {
         std::lock_guard<std::mutex> l(life); const DriverP x = on(); if (yes == x->eq->networkOn()) return; { std::lock_guard<std::mutex> k(m); network = yes; if (!yes) linked = talking = false; }
         try { if (yes && changed) { x->eq->changeNetwork([this](Config& c) { applyParams(c); }); changed = false; } x->eq->useNetwork(yes); } catch (const std::exception& e) { std::lock_guard<std::mutex> k(m); network = !yes; throw Refusal(BadState, e.what()); } std::lock_guard<std::mutex> k(m); commNow();
     }
-    void setParam(const std::string& name, const std::string& v) { if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); std::lock_guard<std::mutex> l(life); Options o; const auto c = read(o); Config probe = *c; const std::string n = named(name); applyParam(probe, n, v); params[n] = n == "ACTIVE" ? probe.mode == "active" ? "true" : "false" : trim(v); saveParams(*c); changed = true; } // 통신을 다음에 켤 때 쓴다
-    std::string getParam(const std::string& name) { if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); const std::string n = named(name); if (n == "VERSION") return "GemDriver"; if (n == "LICENSEKEY") return "GemDriver"; std::lock_guard<std::mutex> l(life); const auto p = params.find(n); if (p != params.end()) return p->second; Options o; return paramOf(*read(o), n); }
+    void setParam(const std::string& name, const std::string& v) { if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); std::lock_guard<std::mutex> l(life); XgemConfig o; const auto c = read(o); Config probe = *c; const std::string n = named(name); applyParam(probe, n, v); params[n] = n == "ACTIVE" ? probe.mode == "active" ? "true" : "false" : trim(v); saveParams(*c); changed = true; } // 통신을 다음에 켤 때 쓴다
+    std::string getParam(const std::string& name) { if (state == 0) throw Refusal(NotOpen, "Initialize를 먼저 부르세요"); const std::string n = named(name); if (n == "VERSION") return "GemDriver"; if (n == "LICENSEKEY") return "GemDriver"; std::lock_guard<std::mutex> l(life); const auto p = params.find(n); if (p != params.end()) return p->second; XgemConfig o; return paramOf(*read(o), n); }
 
     // ---- 변수 ----
+    static void constant(const DriverP& x, int64 id, const std::string& v, bool dry) { core(BadValue, [&] { x->eq->changeConstant(id, Json(coded(v)), dry); }); } // dry: 넣을 수 있는 값인지만 본다
     void setValues(const Numbers& ids, const Names& v)
     {
         const DriverP x = on(); std::vector<Item> ready; for (std::size_t i = 0; i < ids.size(); i++)
         {
-            Fmt f = Fmt::A; const auto k = variables.find(ids[i]); if (k != variables.end()) f = k->second; else if (!constants.count(ids[i])) throw Refusal(BadVariable, "없는 변수: " + str(ids[i])); else { ready.push_back(Item()); continue; }
+            Fmt f = Fmt::A; const auto k = variables.find(ids[i]); if (k != variables.end()) f = k->second; else if (!constants.count(ids[i])) throw Refusal(BadVariable, "없는 변수: " + str(ids[i])); else { constant(x, ids[i], v.at(i), true); ready.push_back(Item()); continue; }
             ready.push_back(core(BadFormat, [&] { return f == Fmt::A || f == Fmt::J ? asc(v.at(i)) : f == Fmt::L ? Item::fromJson(Json::parse(v.at(i))) : v.at(i).empty() ? Item::raw(f, "") : Item::make(f, Json(v[i])); }));
         }
-        for (std::size_t i = 0; i < ids.size(); i++) core(BadValue, [&] { if (ready[i]) x->eq->setValue(ids[i], ready[i]); else x->eq->changeConstant(ids[i], Json(v.at(i))); }); // 하나라도 틀리면 아무것도 바꾸지 않는다
+        for (std::size_t i = 0; i < ids.size(); i++) if (ready[i]) core(BadValue, [&] { x->eq->setValue(ids[i], ready[i]); }); else constant(x, ids[i], v.at(i), false); // 하나라도 틀리면 아무것도 바꾸지 않는다
     }
     Item fitted(int64 id, const Item& i) // 설정에 적은 형식으로 맞춘다. 목록과 목록이 아닌 것은 서로 바꿀 수 없다
     {
@@ -428,7 +417,7 @@ const std::map<std::string, XGem::Function>& XGem::table()
         F(GEMGetAlarmInfo, const Json all = field(x.on()->eq->describe(), "alarms"); r.add(pick(all, a.is(1), "category", BadAlarm)); r.add(asText(pick(all, a.is(1), "text", BadAlarm)))) F(GEMGetSVInfo, const Json all = field(x.on()->eq->describe(), "variables"); r.add(asText(pick(all, a.is(1), "min", BadVariable))); r.add(asText(pick(all, a.is(1), "max", BadVariable))))
         for (const char* n : { "GEMSetSpecificMessage", "GEMGetSpecificMessage", "GEMReqStartPolling", "GEMReqStopPolling" }) t[n] = [](XGem&, const In&, Json&) { throw Refusal(NotSupported, "지원하지 않는 함수"); };
         // ---- 설정값 ----
-        F(GEMRspChangeECV, const int64 c = a.i(1); x.answer(x.on(), a.i(0), c == 0 ? 0 : c > 0 && c < 4 ? (int)c : 2)) F(GEMSetECVChanged, const DriverP g = x.on(); const Numbers id = a.is(1); const Names v = a.ss(2); for (int64 i : id) if (!x.constants.count(i)) throw Refusal(BadConstant, "없는 설정값: " + str(i)); for (std::size_t i = 0; i < id.size(); i++) core(BadValue, [&] { g->eq->changeConstant(id[i], Json(v.at(i))); }))
+        F(GEMRspChangeECV, const int64 c = a.i(1); x.answer(x.on(), a.i(0), c == 0 ? 0 : c > 0 && c < 4 ? (int)c : 2)) F(GEMSetECVChanged, const DriverP g = x.on(); const Numbers id = a.is(1); const Names v = a.ss(2); for (int64 i : id) if (!x.constants.count(i)) throw Refusal(BadConstant, "없는 설정값: " + str(i)); for (const bool dry : { true, false }) for (std::size_t i = 0; i < id.size(); i++) constant(g, id[i], v.at(i), dry))
         F(GEMGetECVInfo, const Json all = field(x.on()->eq->describe(), "constants"); for (const char* k : { "name", "default", "min", "max", "unit" }) r.add(asText(pick(all, a.is(1), k, BadConstant))))
         F(GEMReqAllECInfo, const auto all = list(x.on()->eq->describe(), "constants"); Numbers id; std::vector<Json> v[7]; const char* const keys[] = { "name", "value", "default", "min", "max", "unit" }; for (const auto& c : all) { id.push_back(num(c, "id")); for (int k = 0; k < 6; k++) v[k].push_back(text(c, keys[k])); } x.push("OnGEMRspAllECInfo", { (int)id.size(), id, v[0], v[1], v[2], v[3], v[4], v[5] }))
         // ---- 원격 명령, 화면 메시지, 시각 ----
@@ -437,7 +426,7 @@ const std::map<std::string, XGem::Function>& XGem::table()
         F(GEMRspGetDateTime, x.answer(x.on(), a.i(0), 0, {}, "", asc(a.s(1)))) F(GEMRspDateTime, x.answer(x.on(), a.i(0), 0, {}, "", Item::B((int)a.i(1))))
         F(GEMReqLoopback, auto me = x.shared_from_this(); std::string b; for (int64 i : a.is(1)) b.push_back((char)i); x.toHost("GEMReqLoopback", 2, 25, Item::B(b), [me](const Item& i) { Numbers v; if (i) for (int k = 0; k < i.count(); k++) v.push_back(i.integer(k)); me->push("OnGEMRspLoopback", { (int)v.size(), v }); }))
         // ---- 레시피 ----
-        const Function changed = [](XGem& x, const In& a, Json&) { const DriverP g = x.on(); const int64 k = a.i(0); if (k < 1 || k > 3) throw Refusal(BadArgument, "1~3이 아님"); core(BadFormat, [&] { g->eq->recipeChanged(a.s(1), (int)k); }); }; t["GEMSetPPChanged"] = t["GEMSetPPFmtChanged"] = changed;
+        const Function changed = [](XGem& x, const In& a, Json&) { const DriverP g = x.on(); const int64 k = a.i(0); if (k < 1 || k > 3) throw Refusal(BadArgument, "1~3이 아님"); core(BadFormat, [&] { g->eq->recipeChanged(coded(a.s(1)), (int)k); }); }; t["GEMSetPPChanged"] = t["GEMSetPPFmtChanged"] = changed;
         F(GEMReqPPLoadInquire, auto me = x.shared_from_this(); const std::string id = a.s(0); x.toHost("GEMReqPPLoadInquire", 7, 1, Item::L(asc(id), Item::U4(a.i(1))), [me, id](const Item& b) { me->push("OnGEMRspPPLoadInquire", { id, b.integer() }); }))
         F(GEMReqPPSend, auto me = x.shared_from_this(); const std::string id = a.s(0); x.toHost("GEMReqPPSend", 7, 3, Item::L(asc(id), x.recipeItem(x.on(), a.bytes(2))), [me, id](const Item& b) { me->push("OnGEMRspPPSend", { id, b.integer() }); }))
         F(GEMReqPP, auto me = x.shared_from_this(); const std::string id = a.s(0); x.toHost("GEMReqPP", 7, 5, asc(id), [me, id](const Item& b) { const std::string v = b && b.count() == 2 ? bodyOf(b[1]) : ""; me->push("OnGEMRspPP", { id, (int64)v.size(), base64(v) }); }))
@@ -502,7 +491,7 @@ const std::map<std::string, XGem::Function>& XGem::table()
         F(PJReqCreate, x.request("PJReqCreate", true, [&] { x.g300("pjCreate", jobOf(a)); }, [&](int c) { x.push("OnPJRspCreate", { a.s(0), c }); }))
         F(PJReqCommand, static const char* const names[] = { "START", "PAUSE", "RESUME", "STOP", "ABORT", "CANCEL" }; const int64 c = a.i(0); if (c < 1 || c > 6) throw Refusal(BadArgument, "1~6이 아님"); x.request("PJReqCommand", true, [&] { x.pj("pjCommand", a.s(1), "command", names[c - 1]); }, [&](int k) { x.push("OnPJRspCommand", { a.s(1), c, k }); }))
         F(PJReqGetJob, const Json j = x.find("processJobs", "job", a.s(0)); if (!j) throw Refusal(BadState, "없는 프로세스 잡: " + a.s(0)); std::vector<Json> v; { std::lock_guard<std::mutex> l(x.m); v = x.pjArgs(j); } x.push("OnPJRspGetJob", v)) F(PJReqGetAllJobID, Names v; for (const auto& k : list(x.g300("gem300"), "processJobs")) v.push_back(text(k, "job")); x.push("OnPJRspGetAllJobID", { (int)v.size(), v }))
-        F(PJSettingUpStart, x.setJob(a.s(0), 1)) F(PJSettingUpCompt, x.pj("pjState", a.s(0), "state", "setupDone")) F(PJSetState, x.setJob(a.s(0), (int)a.i(1))) F(PJSetJobInfo, const Json j = jobOf(a); x.g300("restore", restoring(j, 0)); std::lock_guard<std::mutex> l(x.m); x.revived[a.s(0)] = j)
+        F(PJSettingUpStart, { std::lock_guard<std::mutex> l(x.m); x.revived.erase(a.s(0)); } x.setJob(a.s(0), 1)) F(PJSettingUpCompt, x.pj("pjState", a.s(0), "state", "setupDone")) F(PJSetState, x.setJob(a.s(0), (int)a.i(1))) F(PJSetJobInfo, const Json j = jobOf(a); x.g300("restore", restoring(j, 0)); std::lock_guard<std::mutex> l(x.m); x.revived[a.s(0)] = j)
         F(PJDelJobInfo, if (a.s(0).empty()) throw Refusal(BadArgument, "잡 번호가 비어 있음"); x.quietly({ "OnPJStateChanged", "OnCJStateChanged" }, [&] { x.g300("forget", Json::object({ { "kind", "pj" }, { "name", a.s(0) } })); })) F(PJDelAllJobInfo, x.quietly({ "OnPJStateChanged", "OnCJStateChanged" }, [&] { x.g300("forget", Json::object({ { "kind", "pj" } })); })) F(PJGetAllJobInfo, x.open("processJobs", r))
         rsp("PJRspVerify", 3, 5, 0); rsp("PJRspSetRcpVariable", 2, 4, 1); rsp("PJRspSetStartMethod", 3, 5, 1); rsp("PJRspSetMtrlOrder", 1, 0, 1);
         F(PJRspCommand, { std::lock_guard<std::mutex> l(x.m); if (x.starts.erase(a.i(0))) return; } x.answer(x.on(), a.i(0), a.i(3) == 1 ? 0 : 1, a.errors(5, 6)))

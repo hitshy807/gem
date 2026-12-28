@@ -63,7 +63,7 @@ public:
     bool setAlarm(int64 id, bool on, const std::string* text = 0);             // 상태가 바뀔 때만 보고한다
     Message request(int s, int f, const Item& body); void send(int s, int f, const Item& body);
     std::vector<std::string> recipeNames(); int uploadRecipe(const std::string& pp); int uploadFormatted(const std::string& pp); bool requestRecipe(const std::string& pp, bool formatted);
-    void saveFormattedLocal(const std::string& pp, const Json& commands); void recipeChanged(const std::string& pp, int status); void changeConstant(int64 id, const Json& v);
+    void saveFormattedLocal(const std::string& pp, const Json& commands); void recipeChanged(const std::string& pp, int status); void changeConstant(int64 id, const Json& v, bool dry = false); // dry: 넣을 수 있는 값인지만 본다
 
     // ---- GEM300 부분이 쓰는 기능 ----
     std::recursive_mutex sync; std::unique_ptr<Gem300> g300; SavedState saved;
@@ -88,7 +88,7 @@ private:
     bool hasVar(int64 id) const { return vars.count(id) || ecs.count(id); } int64 nowTicks() const { return localTicks() + clockOffset; } int64 nextId() { return ++dataId; }
     Control onlineState() { Lock l(sync); return cfg->onlineMode == "local" ? Control::OnlineLocal : Control::OnlineRemote; } void kickComm(); void onLink(LinkState s, const std::string& why); void commLoop(); void setCommunicating(); void settle(); void noReply(const RequestError& e); void tryOnline(); void enterOnline(); void setControl(Control s);
     void fireBuiltin(const std::string& b); std::vector<Item> reportItems(int64 ceid, const std::map<int64, Item>* dv); Item reportValues(int64 r, const std::map<int64, Item>* dv);
-    Item alarmItem(const AlarmDef& a, bool on, const std::string* text = 0); bool queue(int s, int f, const Item& body, const std::string& what); bool enqueue(const Outgoing& o); bool spoolable(int s, int f); void sendLoop(); bool keep(const Outgoing& o); void unload(); bool granted(int s, int f, const Item& body);
+    Item alarmItem(const AlarmDef& a, bool on, const std::string* text = 0); bool queue(int s, int f, const Item& body, const std::string& what); bool enqueue(const Outgoing& o); bool spoolable(int s, int f); void sendLoop(); bool keep(const Outgoing& o); void unload(bool own); void retryLater(); bool hostAnswers(); bool granted(int s, int f, const Item& body);
     void onPrimary(const Message& m); bool answerFor(const Message& m, int sf, Item& r); void s1f17(const Message& m); Item eventNames(const Item& b); void save();
     int defineReports(const Item& b); int linkEvents(const Item& b); int enableEvents(const Item& b); int enableAlarms(const Item& b); Item ecName(int64 i); int readConstants(const Item& b, std::map<int64, Item>& set); void applyConstants(const std::map<int64, Item>& set); void tellSpool(int unloading, bool failed = false);
     void remoteCommand(const Message& m, const Item& name, const Item& pars); void ask(const HostRequestP& q, const std::function<void(int, const Item&)>& answer); int setClock(const std::string& s); void s6f23(const Message& m); Item setSpool(const Item& b);

@@ -276,8 +276,8 @@ int GEM_CC gem_online(GemClient *g, int on) { return gem_call(g, on ? "\"cmd\":\
 int GEM_CC gem_remote(GemClient *g, int on) { return gem_call(g, on ? "\"cmd\":\"remote\"" : "\"cmd\":\"local\"", 0, 0, 5000); }
 int GEM_CC gem_map_upload(GemClient *g, const char *strip, const char *oper, int origin, int rows, int cols, int block, const char *map)
 {
-    Buf b; char t[4096]; int r; memset(&b, 0, sizeof b); puts_(&b, "\"cmd\":\"mapUpload\",\"strip\":"); putq(&b, strip); puts_(&b, ",\"operation\":"); putq(&b, oper);
+    Buf b; char *t; int r; const size_t n = 65536 + (map ? strlen(map) * 160 : 0); memset(&b, 0, sizeof b); puts_(&b, "\"cmd\":\"mapUpload\",\"strip\":"); putq(&b, strip); puts_(&b, ",\"operation\":"); putq(&b, oper);
     puts_(&b, ",\"origin\":"); putn(&b, origin); puts_(&b, ",\"rows\":"); putn(&b, rows); puts_(&b, ",\"cols\":"); putn(&b, cols); puts_(&b, ",\"block\":"); putn(&b, block); puts_(&b, ",\"map\":"); putq(&b, map);
-    if (b.bad) { free(b.p); return GEM_ERR_MEMORY; }
-    r = gem_call(g, b.p, t, sizeof t, 60000); free(b.p); return r == GEM_OK ? (int)gem_json_int(t, "ack", GEM_ERR_REJECTED) : r;
+    if (b.bad || (t = (char *)malloc(n)) == 0) { free(b.p); return GEM_ERR_MEMORY; }
+    r = gem_call(g, b.p, t, n > 0x7FFFFFFF ? 0x7FFFFFFF : (int)n, 60000); free(b.p); if (r == GEM_OK) r = (int)gem_json_int(t, "ack", GEM_ERR_REJECTED); free(t); return r;
 }

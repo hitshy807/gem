@@ -34,6 +34,10 @@ cl /nologo /W4 /O2 /MT /utf-8 test\client_c_test.c client_c\gem_client.c /Fo%OUT
 cl /nologo /W4 /O2 /MT /utf-8 /DGEM_USE_DLL client_c\sample.c /Fo%OUT%\ /Fe%OUT%\sample_c_dll.exe /link %OUT%\GemDriver.lib || exit /b 1
 cl /nologo /W4 /O2 /MT /utf-8 /DGEM_USE_DLL client_c\sample_gem300.c /Fo%OUT%\ /Fe%OUT%\sample_gem300_c_dll.exe /link %OUT%\GemDriver.lib || exit /b 1
 cl /nologo /W4 /O2 /MT /utf-8 /DGEM_USE_DLL test\client_c_test.c /Fo%OUT%\ /Fe%OUT%\client_c_test_dll.exe /link %OUT%\GemDriver.lib || exit /b 1
+cl /nologo /W4 /O2 /MT /utf-8 test\strip_c_test.c client_c\gem_client.c /Fo%OUT%\ /Fe%OUT%\strip_c_test.exe || exit /b 1
+cl /nologo /W4 /O2 /MT /utf-8 /DGEM_USE_DLL test\strip_c_test.c /Fo%OUT%\ /Fe%OUT%\strip_c_test_dll.exe /link %OUT%\GemDriver.lib || exit /b 1
+cl /nologo /EHsc /W4 /O2 /MT /utf-8 test\client\strip_cpp_test.cpp /Fo%OUT%\ /Fe%OUT%\strip_cpp_test.exe || exit /b 1
+"%NET%\csc.exe" /nologo /warn:4 /platform:%ARCH% /codepage:65001 /r:System.Web.Extensions.dll /out:%OUT%\strip_cs_test.exe client_cs\GemClient.cs test\client\strip_cs_test.cs || exit /b 1
 del %OUT%\*.obj
 rem XGEM-style samples (xgem\sample)
 copy /y xgem\sample\Eq.cfg %OUT%\ >nul

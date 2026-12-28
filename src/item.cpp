@@ -133,7 +133,7 @@ void Item::sml(std::string& o, int depth, int max, int& lines) const
     const Data& x = data(); bool show = ++lines <= max; std::string tab(depth, '\t'); int n = count();
     if (x.type == Fmt::L) { if (show) o += tab + "<L[" + str(n) + (n == 0 ? "]>\r\n" : "]\r\n"); if (n == 0) return; for (const auto& i : x.items) i.sml(o, depth + 1, max, lines); if (++lines <= max) o += tab + ">\r\n"; return; }
     if (!show) return; o += tab + "<" + nameOf(x.type) + "[" + str(n) + "]";
-    if (isText(x.type)) { std::string s; int code; if (x.type != Fmt::W) s = text(); else if (!decodeW(x.raw, s, code)) s = "문자 코드를 풀 수 없음 " + toHex(x.raw.substr(0, 32)); for (char& c : s) if ((byte)c < 32) c = '.'; o += " \"" + s + "\""; }
+    if (isText(x.type)) { std::string s; int code; if (x.type != Fmt::W) s = text(); else if (!decodeW(x.raw, s, code)) s = "문자 코드를 풀 수 없음 " + toHex(x.raw.substr(0, 32)); for (char& c : s) if ((byte)c < 32) c = '.'; std::string more; if (max != 0x7FFFFFFF && s.size() > 20000) { std::size_t k = 20000; while (k > 0 && ((byte)s[k] & 0xC0) == 0x80) k--; s.resize(k); more = " ... (모두 " + str(n) + "글자)"; } o += " \"" + s + "\"" + more; }
     else { for (int i = 0; i < n && i < 16; i++) o += " " + (x.type == Fmt::B ? "0x" + hex2((byte)x.raw[i], false) : value(i).text()); if (n > 16) o += " ..."; }
     o += ">\r\n";
 }

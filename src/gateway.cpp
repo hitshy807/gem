@@ -19,9 +19,14 @@ void Gateway::acceptLoop()
 {
     while (!stopping)
     {
-        if (!waitReadable(listener, 200)) continue; SOCKET s = acceptFrom(listener); if (s == INVALID_SOCKET) { Sleep(200); continue; } if (all().size() >= 64) { log.write("장비 프로그램 접속이 너무 많아 거절"); closesocket(s); continue; } auto c = std::make_shared<Client>(s); std::size_t n; { std::lock_guard<std::mutex> l(m); clients.push_back(c); n = clients.size(); } log.write("장비 프로그램 접속 (" + str(n) + ")");
-        Json hello = door.status(); const std::string first = hello.set("evt", "hello").dump(); { std::lock_guard<std::mutex> l(c->m); put(c, first); for (const auto& x : c->early) put(c, x); c->early.clear(); c->greeted = true; } // 인사가 항상 첫 줄
-        threads.run([this, c] { readLoop(c); }); threads.run([this, c] { writeLoop(c); });
+        if (!waitReadable(listener, 200)) continue; SOCKET s = acceptFrom(listener); if (s == INVALID_SOCKET) { Sleep(200); continue; } if (all().size() >= 64) { log.write("장비 프로그램 접속이 너무 많아 거절"); closesocket(s); continue; } ClientP c;
+        try
+        {
+            c = std::make_shared<Client>(s); std::size_t n; { std::lock_guard<std::mutex> l(m); clients.push_back(c); n = clients.size(); } log.write("장비 프로그램 접속 (" + str(n) + ")");
+            Json hello = door.status(); const std::string first = hello.set("evt", "hello").dump(); { std::lock_guard<std::mutex> l(c->m); put(c, first); for (const auto& x : c->early) put(c, x); c->early.clear(); c->greeted = true; } // 인사가 항상 첫 줄
+            threads.run([this, c] { readLoop(c); }); threads.run([this, c] { writeLoop(c); });
+        }
+        catch (const std::exception& e) { log.write(std::string("장비 프로그램의 접속을 받지 못함: ") + e.what()); if (c) drop(c); else closesocket(s); Sleep(200); }
     }
     closesocket(listener);
 }

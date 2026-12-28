@@ -25,7 +25,7 @@ int main(int argc, char** argv)
         if (i == 30) {
             gem::Result r = g.Set({ { 1101, "STRIP-001" }, { 6, "3" } }); std::cout << "값 설정 " << (r.ok ? "성공" : r.error) << std::endl;
             g.Alarm(10101, true); g.Alarm(10101, false);
-            r = g.MapUpload("STRIP-001", "OP10", 2, 2, 3, 1, "110111"); std::cout << "맵 올리기 " << (r.ok ? "성공 ack=" + r.value["ack"].text : r.error) << std::endl;
+            r = g.MapUpload("STRIP-001", "OP10", 2, 2, 3, 1, "110111"); std::cout << "맵 올리기 " << (!r.ok ? r.error : r.value["ack"].text == "0" ? "성공" : "서버가 거절 ack=" + r.value["ack"].text) << std::endl;
         }
         Sleep(100);
     }

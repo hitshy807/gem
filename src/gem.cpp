@@ -16,7 +16,7 @@ Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l, Threads& t) :
     for (const auto& v : c->constants) { ecs[v.id] = &v; values[v.id] = Item::make(v.fmt, v.value); } for (const auto& v : c->events) evs[v.id] = &v; for (const auto& v : c->alarms) als[v.id] = &v;
     saved = SavedState::load(stateFile, say); for (const auto& kv : saved.constants) { auto e = ecs.find(kv.first); if (e != ecs.end()) try { Item i = Item::decode(kv.second); if (i && i.type() == e->second->fmt) values[kv.first] = i; } catch (const FormatError&) {} }
     // 설정에서 사라진 번호는 버린다
-    for (auto i = saved.reports.begin(); i != saved.reports.end();) if (std::any_of(i->second.begin(), i->second.end(), [this](int64 v) { return !hasVar(v); })) i = saved.reports.erase(i); else ++i;
+    for (auto i = saved.reports.begin(); i != saved.reports.end();) { const auto gone = std::find_if(i->second.begin(), i->second.end(), [this](int64 v) { return !hasVar(v); }); if (gone == i->second.end()) { ++i; continue; } log.write("설정에 없는 변수 " + str(*gone) + "이 든 보고 " + str(i->first) + "의 정의를 지움. 서버가 다시 정해야 함(S2F33)"); i = saved.reports.erase(i); }
     for (auto i = saved.links.begin(); i != saved.links.end();) if (!evs.count(i->first)) i = saved.links.erase(i); else { auto& r = i->second; r.erase(std::remove_if(r.begin(), r.end(), [this](int64 x) { return !saved.reports.count(x); }), r.end()); ++i; }
     for (int64 i : saved.events) if (evs.count(i)) evOn.insert(i); if (saved.alarmsInitialized) { for (int64 i : saved.alarms) if (als.count(i)) alOn.insert(i); } else for (const auto& a : c->alarms) if (a.enabled) alOn.insert(a.id);
     spool.reset(new Spool(combine(c->dataDir, "spool.dat"), c->spoolMax, c->spoolOverwrite, say)); spoolTotal = spool->count(); state = c->initialControl == "offline" ? Control::EquipmentOffline : Control::AttemptOnline;
@@ -59,7 +59,7 @@ void Equipment::commLoop()
             catch (const std::exception& e) { log.write(std::string("S1F14 형식 오류: ") + e.what()); }
         }
         commPending = false;
-        if (communicating && control() == Control::AttemptOnline) tryOnline();
+        try { if (communicating && control() == Control::AttemptOnline) tryOnline(); } catch (const std::exception& e) { log.write(std::string("온라인 전환 오류: ") + e.what()); }
     }
 }
 void Equipment::setCommunicating()
@@ -152,9 +152,9 @@ void Equipment::sendLoop()
         try
         {
             if (stopping) { if (!o.unload) keep(o); continue; } // 끝내는 중이면 남은 것을 저장만 한다
-            if (o.unload) { unload(); continue; } if (!online() && o.s != 6 && o.s != 5) continue; if (spool->count() > 0 && spoolable(o.s, o.f)) { keep(o); continue; } if (!communicating) { keep(o); continue; } // 저장분이 있으면 순서를 지키려고 그 뒤에 붙인다
+            if (o.unload) { unload(o.f != 0); continue; } if (!online() && o.s != 6 && o.s != 5) continue; if (spool->count() > 0 && spoolable(o.s, o.f)) { keep(o); continue; } if (!communicating) { keep(o); continue; } // 저장분이 있으면 순서를 지키려고 그 뒤에 붙인다
             try { if (granted(o.s, o.f, o.body)) link->request(o.s, o.f, o.body); else dropped++; }
-            catch (const RequestError& e) { noReply(e); log.write(o.what + " 전송 실패: " + e.what()); if (e.kind == Fail::Disconnected || e.kind == Fail::NotSelected || e.kind == Fail::T3Timeout) keep(o); else dropped++; }
+            catch (const RequestError& e) { noReply(e); const bool silent = e.kind == Fail::T3Timeout && communicating, once = silent && !spoolable(o.s, o.f); log.write(o.what + " 전송 실패: " + e.what() + (once ? ". 다시 보내지 않음(서버가 받았는지는 알 수 없음)" : "")); if (once) { dropped++; notify("dropped", Json::object({ { "what", o.what } })); } else if (e.kind == Fail::Disconnected || e.kind == Fail::NotSelected || e.kind == Fail::T3Timeout) { if (keep(o) && silent) retryLater(); } else dropped++; }
         }
         catch (const std::exception& e) { log.write(std::string("전송 처리 오류: ") + e.what()); }
     }
@@ -163,22 +163,29 @@ void Equipment::sendLoop()
 bool Equipment::keep(const Outgoing& o) // 저장했으면 true
 {
     const bool wanted = spoolable(o.s, o.f); if (wanted) { Lock l(sync); if (spool->count() == 0) { spoolTotal = 0; spoolStart = clockText(); spoolFull = ""; } spoolTotal++; if (spoolFull.empty() && spool->count() + 1 >= cfg->spoolMax) spoolFull = clockText(); } // 저장이 시작된 뒤 저장하려 한 개수, 시작한 시각, 가득 찬 시각
-    if (wanted && spool->add(o.s, o.f, Item::encode(o.body), !stopping)) { if (spool->count() == 1 || spool->count() == cfg->spoolMax) tellSpool(0); log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return true; } dropped++; log.write(o.what + (stopping ? " 버림: 보내기 전에 끝냄" : " 버림: 서버와 연결되지 않음")); notify("dropped", Json::object({ { "what", o.what } })); return false;
+    bool stored = false; if (wanted) try { stored = spool->add(o.s, o.f, Item::encode(o.body), !stopping); } catch (const std::exception& e) { log.write(e.what()); } if (stored) { if (spool->count() == 1 || spool->count() == cfg->spoolMax) tellSpool(0); log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return true; } dropped++; log.write(o.what + (stopping ? " 버림: 보내기 전에 끝냄" : " 버림: 서버와 연결되지 않음")); notify("dropped", Json::object({ { "what", o.what } })); return false;
 }
 /// 저장 상태가 바뀐 것을 장비 프로그램에 알린다. unloading: 0 아님, 1 보내는 중, 2 지움
 void Equipment::tellSpool(int unloading, bool failed)
 {
     Json j; { Lock l(sync); const int n = spool->count(); j = Json::object({ { "active", n > 0 }, { "full", n >= cfg->spoolMax }, { "unloading", unloading }, { "count", n }, { "total", spoolTotal }, { "fullTime", spoolFull }, { "maxTransmit", cfg->spoolMaxTransmit }, { "failed", failed } }); } notify("spool", j);
 }
-void Equipment::unload()
+/// 연결은 그대로인데 답이 없어 저장했으면 서버는 S6F23을 보낼 까닭을 모른다. 그동안 끊긴 적이 없으면 스스로 다시 보낸다
+void Equipment::retryLater()
 {
+    const int at = commEpoch; timers.add(cfg->commDelay * 1000LL, 0, [this, at] { if (at != commEpoch || !communicating || stopping || spool->count() == 0) return; Outgoing o; o.unload = true; o.f = 1; o.what = "저장분 다시 보내기"; enqueue(o); });
+}
+bool Equipment::hostAnswers() { try { link->request(1, 1, Item()); return true; } catch (const RequestError& e) { return e.kind == Fail::Aborted || e.kind == Fail::Rejected; } }
+void Equipment::unload(bool own)
+{
+    if (own && spool->count() > 0 && communicating && (!online() || !hostAnswers())) { retryLater(); return; } // 서버가 아직 답하지 않는 동안 같은 보고를 되풀이해 보내지 않는다
     int n = 0; bool failed = false; if (spool->count() > 0) tellSpool(1);
-    while (spool->count() > 0 && communicating && !stopping && (cfg->spoolMaxTransmit <= 0 || n < cfg->spoolMaxTransmit))
+    while (spool->count() > 0 && communicating && !stopping && (own || cfg->spoolMaxTransmit <= 0 || n < cfg->spoolMaxTransmit))
     {
-        int s, f; std::string b; if (!spool->peek(s, f, b)) break; try { link->request(s, f, Item::decode(b)); } catch (const RequestError& e) { noReply(e); if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); failed = true; break; } } spool->pop(); n++;
+        int s, f; std::string b; if (!spool->peek(s, f, b)) break; Item body; try { body = Item::decode(b); } catch (const FormatError& e) { log.write(std::string("저장분 1건이 깨져 있어 건너뜀: ") + e.what()); spool->pop(); dropped++; continue; } try { link->request(s, f, body); } catch (const RequestError& e) { noReply(e); if (e.kind == Fail::T3Timeout && communicating && hostAnswers()) { dropped++; log.write("저장분 1건 버림: 서버가 다른 메시지에는 답하지만 이 보고에는 답하지 않음"); notify("dropped", Json::object({ { "what", "S" + str(s) + "F" + str(f) } })); } else if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); failed = true; break; } } spool->pop(); n++;
     }
     tellSpool(0, failed);
-    log.write("재전송 " + str(n) + "건, 남은 저장 " + str(spool->count()) + "건");
+    log.write("재전송 " + str(n) + "건, 남은 저장 " + str(spool->count()) + "건"); if (failed && communicating) retryLater();
 }
 /// 장비가 서버에 직접 요청(스트립 맵 등). 온라인일 때만 가능.
 Message Equipment::request(int s, int f, const Item& body) { if (!communicating || !online()) throw RequestError(Fail::NotSelected, "온라인이 아님"); try { return link->request(s, f, body); } catch (const RequestError& e) { noReply(e); throw; } }
@@ -212,7 +219,7 @@ bool Equipment::answerFor(const Message& m, int sf, Item& r)
         case 1001: r = Item::L(Item::A(cfg->model), Item::A(cfg->softwareRevision)); return true;
         case 1003: r = each(idsOrAll(b, vars), [this](int64 i) { return vars.count(i) ? getValue(i) : Item::L(); }); return true;
         case 1011: case 1021: r = each(idsOrAll(b, vars), named); return true;
-        case 1015: askFirst(m, "offlineRequest", Json::object({ { "from", (int)control() }, { "to", (int)Control::HostOffline } }), [this, m](int code, HostRequest&) { link->reply(m, 16, Item::B(code == 0 ? 0 : 1)); if (code == 0) setControl(Control::HostOffline); }); return false;
+        case 1015: askFirst(m, "offlineRequest", Json::object({ { "from", (int)control() }, { "to", (int)Control::HostOffline } }), [this, m](int code, HostRequest&) { link->reply(m, 16, Item::B(code == 0 ? 0 : 1)); if (code == 0 && online()) setControl(Control::HostOffline); }); return false;
         case 1017: s1f17(m); return false;
         case 1023: r = eventNames(b); return true;
         case 2013: r = each(idsOrAll(b, ecs), [this](int64 i) { return ecs.count(i) ? getValue(i) : Item::L(); }); return true;
@@ -272,7 +279,7 @@ typedef std::vector<std::pair<int64, std::vector<int64> > > Pairs;
 static Pairs pairsOf(const Item& b) { Pairs r; for (const auto& x : b.needList(2)[1].needList().items()) { x.needList(2); std::vector<int64> v; for (const auto& y : x[1].needList().items()) v.push_back(y.integer()); r.push_back(std::make_pair(x[0].integer(), v)); } return r; }
 int Equipment::defineReports(const Item& b)
 {
-    const Pairs req = pairsOf(b); Lock l(sync); if (req.empty()) { saved.reports.clear(); saved.links.clear(); save(); return 0; } std::set<int64> removing, adding; for (const auto& r : req) if (r.second.empty()) removing.insert(r.first);
+    const Pairs req = pairsOf(b); for (const auto& r : req) try { idItem(r.first); } catch (const FormatError&) { return 2; } Lock l(sync); if (req.empty()) { saved.reports.clear(); saved.links.clear(); save(); return 0; } std::set<int64> removing, adding; for (const auto& r : req) if (r.second.empty()) removing.insert(r.first);
     for (const auto& r : req) if (!r.second.empty() && (!adding.insert(r.first).second || (saved.reports.count(r.first) && !removing.count(r.first)))) return 3; for (const auto& r : req) for (int64 v : r.second) if (!hasVar(v)) return 4;
     for (int64 r : removing) { saved.reports.erase(r); for (auto& k : saved.links) k.second.erase(std::remove(k.second.begin(), k.second.end(), r), k.second.end()); } for (const auto& r : req) if (!r.second.empty()) saved.reports[r.first] = r.second; save(); return 0;
 }
@@ -343,7 +350,7 @@ Item Equipment::setSpool(const Item& b)
 {
     std::vector<Item> bad; std::map<int, std::vector<int> > d;
     for (const auto& x : b.needList().items()) { x.needList(2); const int64 s = x[0].integer(); std::vector<int> fs; for (const auto& i : x[1].needList().items()) fs.push_back((int)i.integer()); if (s == 1) bad.push_back(Item::L(x[0], Item::B(1), Item::L())); else if (s != 5 && s != 6 && s != 10) bad.push_back(Item::L(x[0], Item::B(2), Item::L())); else d[(int)s] = fs; }
-    if (!bad.empty()) return Item::L(Item::B(1), Item::List(bad)); Lock l(sync); saved.spool = d; saved.spoolDefined = true; save(); return Item::L(Item::B(0), Item::L());
+    if (!bad.empty()) return Item::L(Item::B(1), Item::List(bad)); if (!cfg->spoolEnabled && !d.empty()) log.write("서버가 저장할 메시지를 정했지만(S2F43) spoolEnabled가 꺼져 있어 저장하지 않음"); Lock l(sync); saved.spool = d; saved.spoolDefined = true; save(); return Item::L(Item::B(0), Item::L());
 }
 
 // ---------------- 주기 보고 ----------------
@@ -360,7 +367,7 @@ void Equipment::sample(const std::string& key, const std::shared_ptr<Trace>& t)
     Lock l(sync); auto cur = traces.find(key); if (cur == traces.end() || cur->second != t) return; for (int64 i : t->ids) t->buf.push_back(getValue(i)); t->count++;
     if (t->count % t->group == 0 || t->count >= t->total) { queue(6, 1, Item::L(t->id, Item::U4(t->count), Item::A(clockText()), Item::List(t->buf)), "추적 " + key); t->buf.clear(); } if (t->count >= t->total) { timers.cancel(t->timer); traces.erase(cur); }
 }
-void Equipment::stopTraces() { Lock l(sync); for (auto& t : traces) timers.cancel(t.second->timer); traces.clear(); }
+void Equipment::stopTraces() { Lock l(sync); if (!traces.empty()) log.write("서버가 걸어 둔 주기 보고(S2F23) " + str(traces.size()) + "개를 끝냄. 더 필요하면 서버가 다시 걸어야 함"); for (auto& t : traces) timers.cancel(t.second->timer); traces.clear(); }
 
 // ---------------- 레시피 ----------------
 bool Equipment::nameOk(const std::string& n)
@@ -392,7 +399,7 @@ int Equipment::uploadRecipe(const std::string& pp)
 Spool::Spool(const std::string& file, int m, bool o, const std::function<void(const std::string&)>& log) : posFile(file + ".pos"), max(m), overwrite(o)
 {
     h = CreateFileW(wide(file).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_ALWAYS, 0, 0); if (h == INVALID_HANDLE_VALUE) throw Error("저장 파일을 열 수 없음 " + file + ": " + system(GetLastError())); const int64 end = length(); if (exists(posFile)) try { if (!parseInt(readFile(posFile), head)) head = 0; } catch (const Error&) { head = 0; } if (head < 0 || head > end) head = 0;
-    int64 p = head; char b[6]; while (p + 6 <= end) { read(p, b, 6); const int64 n = (byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (int64)(byte)b[3] << 24; if (n > INT32_MAX || p + 6 + n > end) break; index.push_back(p); p += 6 + n; }
+    int64 p = head; char b[6]; while (p + 6 <= end) { read(p, b, 6); const int64 n = (byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (int64)(byte)b[3] << 24; if (n > INT32_MAX || p + 6 + n > end || b[4] == 0) break; index.push_back(p); p += 6 + n; }
     if (p < end) { log("저장 파일 끝이 잘려 있어 정리함"); cut(p); } if (!index.empty()) log("이전에 보내지 못한 보고 " + str(index.size()) + "건 있음");
 }
 Spool::~Spool() { CloseHandle(h); }
@@ -408,7 +415,7 @@ int Spool::count() { Lock l(sync); return (int)index.size(); }
 void Spool::settle() { Lock l(sync); FlushFileBuffers(h); }
 bool Spool::add(int s, int f, const std::string& body, bool sure) // sure가 false면 디스크에 내려쓰기를 기다리지 않는다. 한꺼번에 많이 넣은 뒤 settle을 부른다
 {
-    Lock l(sync); if ((int)index.size() >= max) { if (!overwrite) return false; pop(); } const int64 p = length(); const std::uint32_t n = (std::uint32_t)body.size(); std::string b; for (int k = 0; k < 4; k++) b.push_back((char)(n >> (8 * k))); b.push_back((char)s); b.push_back((char)f); b += body; write(p, b, sure); index.push_back(p); return true;
+    Lock l(sync); if ((int)index.size() >= max) { if (!overwrite) return false; pop(); } const int64 p = length(); const std::uint32_t n = (std::uint32_t)body.size(); std::string b; for (int k = 0; k < 4; k++) b.push_back((char)(n >> (8 * k))); b.push_back((char)s); b.push_back((char)f); b += body; try { write(p, b, sure); } catch (const std::exception&) { try { cut(p); } catch (const std::exception&) {} throw; } index.push_back(p); return true;
 }
 bool Spool::peek(int& s, int& f, std::string& body) { Lock l(sync); if (index.empty()) return false; char b[6]; read(index.front(), b, 6); s = (byte)b[4]; f = (byte)b[5]; body.assign((std::size_t)((byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (std::uint32_t)(byte)b[3] << 24), 0); if (!body.empty()) read(index.front() + 6, &body[0], body.size()); return true; }
 void Spool::pop() { Lock l(sync); if (index.empty()) return; index.pop_front(); if (index.empty()) { clear(); return; } head = index.front(); if (head > 32 * 1024 * 1024) compact(); savePos(head); }

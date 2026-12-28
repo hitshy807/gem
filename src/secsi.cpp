@@ -74,7 +74,7 @@ private:
         {
             if (!wanted) { if (stopped.wait(50)) return; continue; } std::shared_ptr<Wire> w; try { w = open(); said.clear(); } catch (const std::exception& e) { if (said != e.what()) say("포트를 열 수 없음(" + cfg.port + "): " + e.what()); said = e.what(); if (stopped.wait(cfg.reopen)) return; continue; }
             { std::lock_guard<std::mutex> l(io); if (stopping) return; if (!wanted) continue; rx.clear(); broken = false; wire = w; } // stop()이나 enable(false)이 이미 지나갔으면 이 포트를 닫아 줄 곳이 없다
-            last.clear(); parts.clear(); faulted = false; std::thread line([me] { me->lineLoop(); }); now = (int)LinkState::Selected; changed(LinkState::Selected, cfg.port); std::string why;
+            last.clear(); parts.clear(); faulted = false; std::thread line; try { line = std::thread([me] { me->lineLoop(); }); } catch (const std::exception& e) { say(std::string("직렬 통신을 시작하지 못함: ") + e.what()); breakWire(); if (stopped.wait(1000)) return; continue; } now = (int)LinkState::Selected; changed(LinkState::Selected, cfg.port); std::string why;
             try { byte b[512]; while (true) { int n = w->read(b, sizeof b); std::lock_guard<std::mutex> l(io); if (broken) throw Broken(); if (n > 0) { rx.insert(rx.end(), b, b + n); moved.notify_all(); } } } catch (const std::exception& e) { why = e.what(); }
             breakWire(); line.join(); dropAll(why); now = (int)LinkState::NotConnected; changed(LinkState::NotConnected, why); if (stopped.wait(1000)) return;
         }

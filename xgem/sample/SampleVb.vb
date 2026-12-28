@@ -67,7 +67,7 @@ Public Class MainForm
     End Sub
     Private Sub m_XGem_OnGEMReqDateTime(nMsgId As Long, sSystemTime As String) Handles m_XGem.OnGEMReqDateTime
         AddLog("시각 맞추기 " & sSystemTime)
-        m_XGem.GEMRspDateTime(nMsgId, 0)
+        m_XGem.GEMRspDateTime(nMsgId, 1)   ' 이 예제는 시계를 바꾸지 않는다. 장비에서는 시계를 맞춘 뒤 0(맞췄음)으로 답한다
     End Sub
 
     ' ---- 레시피 ----

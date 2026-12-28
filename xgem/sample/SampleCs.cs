@@ -59,7 +59,7 @@ class MainForm : Form
     }
     void m_XGem_OnGEMTerminalMessage(long nTid, string sMsg) { AddLog("서버 메시지: " + sMsg); }
     void m_XGem_OnGEMReqChangeECV(long nMsgId, long nCount, long[] pnEcids, string[] psVals) { for (long i = 0; i < nCount; i++) AddLog("설정값 " + pnEcids[i] + " = " + psVals[i]); m_XGem.GEMRspChangeECV(nMsgId, 0); }
-    void m_XGem_OnGEMReqDateTime(long nMsgId, string sSystemTime) { AddLog("시각 맞추기 " + sSystemTime); m_XGem.GEMRspDateTime(nMsgId, 0); }
+    void m_XGem_OnGEMReqDateTime(long nMsgId, string sSystemTime) { AddLog("시각 맞추기 " + sSystemTime); m_XGem.GEMRspDateTime(nMsgId, 1); }   // 이 예제는 시계를 바꾸지 않는다. 장비에서는 시계를 맞춘 뒤 0(맞췄음)으로 답한다
 
     // ---- 레시피 ----
     void m_XGem_OnGEMReqPPLoadInquire(long nMsgId, string sPpid, long nLength) { m_XGem.GEMRspPPLoadInquire(nMsgId, sPpid, 0); }

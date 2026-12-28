@@ -27,7 +27,12 @@ public:
     Json parse() { Json result = parseValue(0); skipSpace(); if (offset_ != text_.size()) fail("JSON 뒤에 남는 글자"); return result; }
 
 private:
-    void fail(const char* what) const { throw Error(std::string("JSON 오류: ") + what + " (" + str(offset_) + "번째)"); }
+    void fail(const char* what) const // 편집기에서 찾기 쉽게 줄과 글자로 알린다
+    {
+        std::size_t line = 1, column = 1; for (std::size_t i = starts(text_, "\xEF\xBB\xBF") ? 3 : 0; i < offset_ && i < text_.size(); ++i) if (text_[i] == '\n') { ++line; column = 1; } else if (((byte)text_[i] & 0xC0) != 0x80) ++column;
+        throw Error(std::string("JSON 오류: ") + what + " (" + str(line) + "번째 줄, " + str(column) + "번째 글자)");
+    }
+    void expected(const char* what) const { fail(offset_ < text_.size() && text_[offset_] == '/' ? "// 설명글은 쓸 수 없음" : what); }
     void skipSpace() { while (offset_ < text_.size() && std::strchr(" \t\r\n", text_[offset_]) && text_[offset_]) ++offset_; }
     char take() { if (offset_ >= text_.size()) fail("중간에 끝남"); return text_[offset_++]; }
     bool consume(char value) { skipSpace(); if (offset_ < text_.size() && text_[offset_] == value) { ++offset_; return true; } return false; }
@@ -38,7 +43,7 @@ private:
     {
         if (depth > 200) fail("너무 깊음"); skipSpace(); if (offset_ >= text_.size()) fail("값이 없음"); const char current = text_[offset_];
         if (current == '{') return parseObject(depth);
-        if (current == '[') { Json result = Json::array(); consume('['); if (consume(']')) return result; do result.add(parseValue(depth + 1)); while (consume(',')); if (!consume(']')) fail("']'가 없음"); return result; }
+        if (current == '[') { Json result = Json::array(); consume('['); if (consume(']')) return result; do result.add(parseValue(depth + 1)); while (consume(',')); if (!consume(']')) expected("쉼표(,)나 ']'가 와야 함"); return result; }
         if (current == '"') return Json(parseString());
         if (current == 't') { expectLiteral("true"); return Json(true); }
         if (current == 'f') { expectLiteral("false"); return Json(false); }
@@ -48,8 +53,8 @@ private:
     Json parseObject(int depth)
     {
         Json result = Json::object(); consume('{'); if (consume('}')) return result;
-        do { skipSpace(); const std::string name = parseString(); if (!consume(':')) fail("':'가 없음"); result.set(name, parseValue(depth + 1)); } while (consume(','));
-        if (!consume('}')) fail("'}'가 없음"); return result;
+        do { skipSpace(); if (offset_ < text_.size() && text_[offset_] != '"') expected(text_[offset_] == '}' ? "이름이 와야 함. 마지막 쉼표(,)를 지우세요" : "따옴표로 시작하는 이름이 와야 함"); const std::string name = parseString(); if (!consume(':')) fail("':'가 없음"); result.set(name, parseValue(depth + 1)); } while (consume(','));
+        if (!consume('}')) expected("쉼표(,)나 '}'가 와야 함"); return result;
     }
     std::uint32_t parseHex4()
     {
@@ -62,7 +67,7 @@ private:
         if (take() != '"') fail("'\"'가 없음"); std::string result;
         for (;;)
         {
-            const char value = take(); if (value == '"') return result; if ((byte)value < 0x20) fail("문자열에 제어 문자가 있음"); if (value != '\\') { result.push_back(value); continue; }
+            const char value = take(); if (value == '"') return result; if ((byte)value < 0x20) { --offset_; fail(value == '\n' || value == '\r' ? "닫는 따옴표가 없음" : "문자열에 제어 문자가 있음"); } if (value != '\\') { result.push_back(value); continue; }
             switch (take())
             {
                 case '"': result.push_back('"'); break; case '\\': result.push_back('\\'); break; case '/': result.push_back('/'); break; case '\'': result.push_back('\''); break;
@@ -74,13 +79,13 @@ private:
                     else if (codepoint >= 0xDC00 && codepoint <= 0xDFFF) fail("\\u 짝이 틀림");
                     appendUtf8(result, codepoint); break;
                 }
-                default: fail("모르는 \\ 표기");
+                default: --offset_; fail("모르는 \\ 표기. 경로의 \\는 \\\\나 /로 적으세요");
             }
         }
     }
     Json parseNumber() // 받은 글자 그대로 둔다. 큰 정수나 소수의 끝자리가 달라지지 않는다
     {
-        const std::size_t start = offset_; if (text_[offset_] == '-') ++offset_; if (!digit()) fail("모르는 글자");
+        const std::size_t start = offset_; if (text_[offset_] == '-') ++offset_; if (!digit()) expected(offset_ < text_.size() && (text_[offset_] == ']' || text_[offset_] == '}') ? "값이 와야 함. 마지막 쉼표(,)를 지우세요" : "모르는 글자");
         if (text_[offset_] == '0') ++offset_; else while (digit()) ++offset_;
         if (offset_ < text_.size() && text_[offset_] == '.') { ++offset_; if (!digit()) fail("소수점 뒤에 숫자가 없음"); while (digit()) ++offset_; }
         if (offset_ < text_.size() && (text_[offset_] == 'e' || text_[offset_] == 'E')) { ++offset_; if (offset_ < text_.size() && (text_[offset_] == '+' || text_[offset_] == '-')) ++offset_; if (!digit()) fail("지수가 없음"); while (digit()) ++offset_; }

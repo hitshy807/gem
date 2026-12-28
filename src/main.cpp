@@ -21,9 +21,9 @@ static LONG WINAPI onCrash(EXCEPTION_POINTERS* e)
 int wmain(int argc, wchar_t** argv)
 {
     SetConsoleOutputCP(CP_UTF8); std::vector<std::string> a; for (int i = 1; i < argc; i++) a.push_back(narrow(argv[i])); std::string option; if (!a.empty() && starts(a[0], "--")) { option = a[0]; a.erase(a.begin()); } const std::string path = fullPath(a.empty() ? combine(exeFolder(), "gem_config.json") : a[0]);
-    if (!option.empty() && option != "--check" && option != "--list" && option != "--stop") return complain("모르는 옵션 " + option + " (쓸 수 있는 것: --check, --list, --stop)", 2);
+    if (!option.empty() && option != "--check" && option != "--list" && option != "--stop") return complain("모르는 옵션 " + option + " (쓸 수 있는 것: --check, --list, --stop)", 2); if (a.size() > 1) return complain("남는 인자 " + a[1] + " (옵션, 설정 파일의 순서로 적습니다. 예: GemDriver.exe --check gem_config.json)", 2);
     std::shared_ptr<Config> c; try { c = Config::load(path); } catch (const std::exception& e) { return complain("설정을 읽을 수 없습니다: " + path + "\n" + e.what(), 2); }
-    if (option == "--check") { out("설정 정상: 변수 " + str(c->variables.size()) + ", 이벤트 " + str(c->events.size()) + ", 알람 " + str(c->alarms.size())); return 0; }
+    if (option == "--check") { out("설정 정상: 변수 " + str(c->variables.size()) + ", 이벤트 " + str(c->events.size()) + ", 알람 " + str(c->alarms.size()) + " (" + path + ")"); return 0; }
     if (option == "--list")
     {
         std::map<int64, std::string> v, k, e, l; for (const auto& x : c->variables) v[x.id] = "변수," + str(x.id) + "," + x.name + "," + x.type + "," + x.unit; for (const auto& x : c->constants) k[x.id] = "상수," + str(x.id) + "," + x.name + "," + x.type + "," + x.unit; for (const auto& x : c->events) e[x.id] = "이벤트," + str(x.id) + "," + x.name + ",,"; for (const auto& x : c->alarms) l[x.id] = "알람," + str(x.id) + "," + x.text + ",,";

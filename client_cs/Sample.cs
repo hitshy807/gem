@@ -34,7 +34,7 @@ static class Sample
                 {
                     GemResult r = g.Set(new Dictionary<int, object> { { 1101, "STRIP-001" }, { 6, 3 } }); Console.WriteLine("값 설정 " + (r.Ok ? "성공" : r.Error));
                     g.Alarm(10101, true); g.Alarm(10101, false);
-                    r = g.MapUpload("STRIP-001", "OP10", 2, 2, 3, 1, "110111"); Console.WriteLine("맵 올리기 " + (r.Ok ? "성공 ack=" + r.Get("ack") : r.Error));
+                    r = g.MapUpload("STRIP-001", "OP10", 2, 2, 3, 1, "110111"); Console.WriteLine("맵 올리기 " + (!r.Ok ? r.Error : Convert.ToString(r.Get("ack")) == "0" ? "성공" : "서버가 거절 ack=" + r.Get("ack")));
                 }
                 Thread.Sleep(100);
             }

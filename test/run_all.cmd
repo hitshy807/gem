@@ -1,11 +1,17 @@
 @echo off
-rem run_all.cmd  Runs every self test that needs only this folder: GemDriver.exe first, then GemDriver.dll 64-bit and 32-bit (about 16 minutes)
+rem run_all.cmd  Runs every self test that needs only this folder: GemDriver.exe first, then GemDriver.dll 64-bit and 32-bit (about 18 minutes). The last three need Python 3
 cd /d "%~dp0.."
 set BAD=0
 set GEMTEST_DRIVER=
 bin\GemUnit.exe || set BAD=1
 call :suite
 for %%a in (x64 x86) do if exist bin\%%a\GemDllTest.exe call :dll %%a
+set GEMTEST_DRIVER=
+python -c "" >nul 2>nul || (echo Python not found: network.py and strip_bindings.py skipped & goto end)
+set PYTHONIOENCODING=utf-8
+python test\network.py || set BAD=1
+for %%a in (x64 x86) do if exist bin\%%a\strip_c_test.exe python test\strip_bindings.py %%a || set BAD=1
+:end
 if %BAD%==1 (echo FAILED) else echo ALL PASS
 exit /b %BAD%
 

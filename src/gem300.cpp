@@ -48,7 +48,7 @@ const Names WhereName = { "AtSource", "AtWork", "AtDestination" }, ProcName = { 
 typedef std::vector<std::pair<std::string, Item> > Attrs; struct Port; struct CJob;
 struct Carrier { std::string id, loc, usage; int idStatus = 0, slotStatus = 0, access = 0, reason = 0, capacity = 0, count = -1; Port* port = 0; bool present = false, canceled = false; std::vector<int> map, hostMap; Names lots, substs; int64 at = 0; }; // map: 읽기 전에는 비어 있다. count: 장비가 따로 알려 준 기판 수. at: 도착 순서
 typedef std::shared_ptr<Carrier> CarrierP;
-struct Port { int id = 0, transfer = ToLoad, before = -1; std::string loc; bool automatic = false, reserved = false, associated = false, present = false, noId = false; CarrierP carrier; };
+struct Port { int id = 0, transfer = ToLoad, before = -1; std::string loc; bool automatic = false, reserved = false, associated = false, present = false, noId = false; std::string twin; CarrierP carrier; }; // twin: 이 포트에서 읽었지만 다른 자리에 이미 있는 번호
 struct Material { std::string id; std::vector<int> slots; };
 struct PJob { std::string id, recipe; int state = Queued, prev = 0, kind = 13, method = 1, order = 1; bool automatic = true, told = false, asked = false; Names late; std::vector<Material> mat; Attrs vars; std::vector<int64> pause; std::shared_ptr<CJob> ctl; };
 typedef std::shared_ptr<PJob> PJobP;
@@ -241,6 +241,7 @@ struct Gem300::Impl
     {
         carriers.remove(c); came.erase(c->id); for (const auto& j : pjs.all) for (const auto& x : j->mat) if (x.id == c->id) j->asked = false; outs.erase(std::remove(outs.begin(), outs.end(), c->id), outs.end()); const auto inside = substs.all; for (const auto& s : inside) if (isSlotOf(s->loc, *c)) removeSubst(s); fire("CarrierDeleted", values(*c)); for (const auto& p : ports) if (p->carrier == c) p->carrier = 0; tellCarrier(*c, "deleted");
     }
+    bool here(const std::string& cid) { const auto c = carriers.find(cid); return c && (c->present || (c->port && !c->port->noId)); } // 알리기만 했거나, 예약된 포트에 놓였지만 번호가 정해지지 않은 캐리어는 아직 온 것이 아니다
     CarrierP byIdOrPort(const std::string& cid, int ptn) { return !cid.empty() ? carriers.find(cid) : needPort(ptn).carrier; }
 
     Json carrierRequest(const std::string& action, const std::string& cid, int ptn, const Item& attrs) // 장비 프로그램에 물어볼 때 보여 주는 내용
@@ -261,12 +262,12 @@ struct Gem300::Impl
         if (a == "CANCELCARRIERNOTIFICATION") { c = needCarrier(cid); if (c->present || c->port) throw no(17); if (dry) return 0; drop(c); return 0; }
         if (a == "PROCEEDWITHCARRIER")
         {
-            c = byIdOrPort(cid, ptn); if (!c && !cid.empty()) { nameByHost(cid, ptn, attrs, Ok, dry); return 0; } if (!c) throw no(3, cid); if (!c->present) throw no(17, "CARRIER NOT AT EQUIPMENT");
+            c = byIdOrPort(cid, ptn); if (!cid.empty() && !here(cid)) { nameByHost(cid, ptn, attrs, Ok, dry); return 0; } if (Port* at = portAt(ptn)) if (c && at->present && c->id == at->twin) throw no(11, cid); if (!c) throw no(3, cid); if (!c->present) throw no(17, "CARRIER NOT AT EQUIPMENT");
             const bool byId = c->idStatus == Waiting; if (!byId && (c->idStatus != Ok || c->slotStatus != Waiting)) throw no(17); if (dry) return 0; readAttrs(*c, attrs); if (byId) setId(*c, Ok); else setSlot(*c, Ok, 0); return 0;
         }
         if (a == "CANCELCARRIER" || a == "CANCELCARRIERATPORT")
         {
-            const bool byPort = a == "CANCELCARRIERATPORT"; c = byPort ? needPort(ptn).carrier : byIdOrPort(cid, ptn); if (!c && !cid.empty() && !byPort) { c = nameByHost(cid, ptn, attrs, Failed, dry); if (dry) return 0; c->canceled = true; tellCarrier(*c, "cancel"); return 0; }
+            const bool byPort = a == "CANCELCARRIERATPORT"; c = byPort ? needPort(ptn).carrier : byIdOrPort(cid, ptn); if (Port* at = portAt(ptn)) if (c && at->present && (c->id == at->twin || (at->noId && c->port == at && !c->present))) c = 0; if (!byPort && !cid.empty() && !here(cid)) { c = nameByHost(cid, ptn, attrs, Failed, dry); if (dry) return 0; c->canceled = true; tellCarrier(*c, "cancel"); return 0; }
             if (!c) { Port* p = portAt(ptn); if (!p || !p->present || !p->noId) throw no(3, cid); if (dry) return 0; p->noId = false; g.notify("carrier", Json::object({ { "action", "cancel" }, { "carrier", "" }, { "port", p->id } })); return 0; }
             if (!c->present || c->access != 0) throw no(17); if (dry) return 0; if (c->idStatus == Waiting) setId(*c, Failed); else if (c->slotStatus == Waiting) setSlot(*c, Failed, c->reason); c->canceled = true; tellCarrier(*c, "cancel"); return 0;
         }
@@ -277,14 +278,14 @@ struct Gem300::Impl
         if (a == "CARRIERRELEASE") { c = byIdOrPort(cid, ptn); if (!c) throw no(3, cid); if (!c->present || c->access == 1) throw no(17); if (!dry) tellCarrier(*c, "release"); return 4; }
         if (a == "CARRIERIN") { needBuffer(); c = needCarrier(cid); if (!c->present || !c->port || c->idStatus != Ok) throw no(17); if (std::none_of(cfg.buffers.begin(), cfg.buffers.end(), [this](const BufferDef& b) { return room(b) > 0; })) throw no(16, "NO BUFFER SPACE"); if (!dry) tellCarrier(*c, "in"); return 4; }
         if (a == "CARRIEROUT") { needBuffer(); c = needCarrier(cid); if (ptn != 0) needPort(ptn); if (!c->present || c->port) throw no(17); if (has(outs, cid)) throw no(15); if (dry) return 0; outs.push_back(cid); Json d = carrierJson(*c); tell("carrier", d.set("toPort", ptn), "out"); return 4; }
-        if (a == "CANCELCARRIEROUT") { needBuffer(); c = needCarrier(cid); if (!has(outs, cid)) throw no(17); if (dry) return 0; outs.erase(std::find(outs.begin(), outs.end(), cid)); tellCarrier(*c, "cancelOut"); return 0; }
+        if (a == "CANCELCARRIEROUT") { needBuffer(); c = needCarrier(cid); if (!has(outs, cid)) throw no(17); if (dry) return 0; outs.erase(std::find(outs.begin(), outs.end(), cid)); for (const auto& p : ports) if (p->carrier == c && c->port != p.get()) { detach(*p, c->id); setReserve(*p, false); } tellCarrier(*c, "cancelOut"); return 0; }
         throw no(14, action);
     }
     /// 장비가 번호를 못 읽었거나 잘못 읽은 캐리어에 서버가 바른 번호를 준 경우. 그 번호로 새로 등록한다.
     CarrierP nameByHost(const std::string& cid, int ptn, const Item& attrs, int state, bool dry)
     {
-        Port* p = portAt(ptn); if (!p || !p->present || !(p->noId || (p->carrier && p->carrier->idStatus == Waiting))) throw no(3, cid); needName(cid); if (dry) return 0; if (p->carrier) drop(CarrierP(p->carrier));
-        auto c = newCarrier(cid); readAttrs(*c, attrs); c->present = true; c->loc = p->loc; c->port = p; p->noId = false; setId(*c, state, true); attach(*p, c); return c;
+        Port* p = portAt(ptn); if (!p || !p->present || !(p->noId || (p->carrier && p->carrier->idStatus == Waiting))) throw no(3, cid); needName(cid); CarrierP c = carriers.find(cid); if (c && (c->present || (c->port && c->port != p))) throw no(11, cid); if (dry) return 0; if (p->carrier && p->carrier != c) drop(CarrierP(p->carrier));
+        const bool known = (bool)c; if (!known) c = newCarrier(cid); readAttrs(*c, attrs); c->present = true; c->loc = p->loc; c->port = p; c->at = ++arrivals; p->noId = false; p->twin.clear(); if (known && state == Failed) setId(*c, Waiting); setId(*c, state, !known); attach(*p, c); return c;
     }
     void needBuffer() { if (cfg.buffers.empty()) throw no(14, "NO INTERNAL BUFFER"); }
     const BufferDef* bufferOf(const std::string& loc) { for (const auto& b : cfg.buffers) if (loc == b.id || starts(loc, b.id + ".")) return &b; return 0; }
@@ -294,13 +295,13 @@ struct Gem300::Impl
 
     void placed(Port& p)
     {
-        if (p.present) throw no(49); if (p.transfer == OutOfService) throw no(17, "PORT OUT OF SERVICE"); setTransfer(p, PortBlocked); p.before = -1; p.present = true; p.noId = false; fire("MaterialReceived", { { "PortID", p.id }, { "CarrierID", cidOf(p) } }); setReserve(p, false);
+        if (p.present) throw no(49); if (p.transfer == OutOfService) throw no(17, "PORT OUT OF SERVICE"); setTransfer(p, PortBlocked); p.before = -1; p.present = true; p.noId = false; p.twin.clear(); fire("MaterialReceived", { { "PortID", p.id }, { "CarrierID", cidOf(p) } }); setReserve(p, false);
     }
     void readId(Port& p, const std::string& id)
     {
-        if (!p.present) throw no(24, "NO CARRIER AT PORT"); const CarrierP bound = p.carrier; if (bound && bound->present) throw no(17, "CARRIER ID ALREADY READ");
+        if (!p.present) throw no(24, "NO CARRIER AT PORT"); const CarrierP bound = p.carrier; if (bound && bound->present) throw no(17, "CARRIER ID ALREADY READ"); p.twin.clear();
         if (id.empty()) { fire("CarrierIDReadFail", { { "PortID", p.id }, { "CarrierID", bound ? bound->id : "" } }); if (bound) { bound->present = true; bound->loc = p.loc; setId(*bound, Waiting); } else { p.noId = true; fire("CarrierUnknownID", { { "PortID", p.id } }); } return; }
-        needName(id); CarrierP c = carriers.find(id); if (c && (c->present || (c->port && c->port != &p))) { fire("CarrierDuplicateID", { { "PortID", p.id }, { "CarrierID", id } }); throw no(11, id); } if (bound && bound != c) drop(bound); // 예약된 번호와 다른 캐리어가 왔다
+        needName(id); CarrierP c = carriers.find(id); if (c && (c->present || (c->port && c->port != &p))) { p.noId = true; p.twin = id; fire("CarrierDuplicateID", { { "PortID", p.id }, { "CarrierID", id } }); throw no(11, id); } if (bound && bound != c) drop(bound); // 예약된 번호와 다른 캐리어가 왔다
         const bool known = (bool)c; if (!known) c = newCarrier(id); c->present = true; c->loc = p.loc; c->port = &p; c->at = ++arrivals; p.noId = false; if (known) setId(*c, Ok); else setId(*c, Waiting, true); if (p.carrier != c) attach(p, c);
     }
     void readMap(Carrier& c, const std::vector<int>* map)
@@ -398,7 +399,7 @@ struct Gem300::Impl
         }
         catch (const Refuse& r) { e.push_back(r.e); } catch (const FormatError&) { e.push_back(Err(7, "MtrlOutSpec")); } return e;
     }
-    void add(const CJobP& c) { cjs.all.push_back(c); for (const auto& x : c->jobs) needPj(x)->ctl = c; setCj(*c, CQueued, "CJNoStateToQueued"); }
+    void add(const CJobP& c) { cjs.all.push_back(c); for (const auto& x : c->jobs) { const auto j = needPj(x); j->ctl = c; j->asked = false; } setCj(*c, CQueued, "CJNoStateToQueued"); }
     void cjCommand(const CJobP& p, int cmd, bool removeJobs, bool dry = false) // dry: 할 수 있는지만 본다
     {
         CJob& c = *p; auto need = [&c](int s) { if (c.state != s || c.ending != 0) throw no(17, CjName[c.state]); };

@@ -156,7 +156,7 @@ void CEqSampleDlg::OnGEMReqChangeECV(long nMsgId, long nCount, long* pnIds, CStr
 void CEqSampleDlg::OnGEMReqDateTime(long nMsgId, CString strTime)
 {
     AddLog(_T("시각 맞추기 ") + strTime);
-    m_XGem.GEMRspDateTime(nMsgId, 0);
+    m_XGem.GEMRspDateTime(nMsgId, 1);   // 이 예제는 시계를 바꾸지 않는다. 장비에서는 SetLocalTime으로 맞춘 뒤 0(맞췄음)으로 답한다
 }
 
 // ---------------- 레시피 ----------------

@@ -794,7 +794,16 @@ private:
         HMODULE self = 0; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&CXGem::proc, &self); WNDCLASSW c = {}; c.lpfnWndProc = &CXGem::proc; c.hInstance = self; c.lpszClassName = L"GemDriver.XGem"; RegisterClassW(&c);
         window = CreateWindowExW(0, c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, 0, self, 0); if (window) { owner = GetCurrentThreadId(); SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)this); }
     }
-    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) { if (m != Wake) return DefWindowProcW(h, m, w, l); CXGem* g = (CXGem*)GetWindowLongPtrW(h, GWLP_USERDATA); if (g) g->next(); return 0; }
+    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        if (m != Wake) return DefWindowProcW(h, m, w, l); CXGem* g = (CXGem*)GetWindowLongPtrW(h, GWLP_USERDATA); if (!g) return 0;
+#ifdef __AFXWIN_H__
+        try { g->next(); } catch (CException* e) { MSG k = { h, m, w, l }; AfxProcessWndProcException(e, &k); e->Delete(); } // 이벤트를 받는 함수에서 난 MFC 예외. MFC의 창처럼 오류 창을 띄우고 프로그램은 계속 돈다
+#else
+        g->next();
+#endif
+        return 0;
+    }
     static void __cdecl raised(void*, const char* name, const char* args, void* user)
     {
         CXGem* g = (CXGem*)user; const Event e(name, xgem::Reader(args).list()); if (!g->window) { g->fire(e); return; } Lock l(g->lock); g->events.push_back(e); if (!g->posted) g->posted = PostMessageW(g->window, Wake, 0, 0) != 0;

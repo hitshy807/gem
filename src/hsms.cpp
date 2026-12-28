@@ -37,7 +37,7 @@ namespace {
 const int64 NEVER = INT64_MAX;
 struct Link // 소켓은 이 객체를 쓰는 스레드가 모두 끝났을 때 닫힌다. 닫힌 번호를 다른 연결이 이어 받는 일을 막는다
 {
-    SOCKET sock; std::string remote; std::mutex sending, control; std::atomic<bool> selected{ false }, closed{ false }, probe{ false }; int64 connectedAt = monotonicMs(); std::atomic<int64> lastLinktest{ monotonicMs() }; std::uint32_t controlSys = 0; int64 controlDue = NEVER;
+    SOCKET sock; std::string remote; std::mutex sending, control; std::atomic<bool> selected{ false }, closed{ false }, probe{ false }; int64 connectedAt = monotonicMs(); std::atomic<int64> lastLinktest{ monotonicMs() }, lastByte{ monotonicMs() }; std::uint32_t controlSys = 0; int64 controlDue = NEVER;
     explicit Link(SOCKET s) : sock(s), remote(peerName(s)) {} ~Link() { closesocket(sock); }
     Link(const Link&) = delete; Link& operator=(const Link&) = delete;
 };
@@ -95,7 +95,7 @@ private:
             if (at == INVALID_SOCKET) { try { openPort(); said.clear(); } catch (const std::exception& e) { if (said != e.what()) say(e.what()); said = e.what(); stopped.wait(1000); } continue; }
             if (!waitReadable(at, 200)) continue; SOCKET s = acceptFrom(at); if (s == INVALID_SOCKET) { say("접속 대기 오류: " + socketError(WSAGetLastError())); if (stopped.wait(1000)) break; continue; }
             LinkP cur = current(); if (cur) { say("추가 접속 거절(이미 연결됨): " + peerName(s)); cur->probe = true; closesocket(s); continue; } // 이미 연결 중이면 새 접속은 거절하고, 기존 연결이 살아 있는지 바로 확인한다
-            LinkP l = open(s); threads.run([me, l] { me->receiveLoop(l); });
+            LinkP l; try { l = open(s); threads.run([me, l] { me->receiveLoop(l); }); } catch (const std::exception& e) { say(std::string("접속을 받지 못함: ") + e.what()); if (!l) { l = current(); if (l && l->sock != s) l.reset(); } if (l) close(l, e.what()); else closesocket(s); if (stopped.wait(200)) break; }
         }
         std::lock_guard<std::mutex> g(gate); if (listener != INVALID_SOCKET) closesocket(listener); listener = INVALID_SOCKET; listening = false;
     }
@@ -107,7 +107,7 @@ private:
     }
     LinkP open(SOCKET s)
     {
-        BOOL yes = TRUE; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char*)&yes, sizeof yes); DWORD t = (DWORD)conf()->sendTimeout; setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (char*)&t, sizeof t); LinkP l = std::make_shared<Link>(s); { std::lock_guard<std::mutex> g(linkLock); link = l; } changed(LinkState::Connected, l->remote); if (!wanted) close(l, "통신을 끔"); return l; // 여는 사이에 껐으면 바로 닫는다
+        BOOL yes = TRUE; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char*)&yes, sizeof yes); DWORD t = (DWORD)std::max(conf()->sendTimeout, conf()->t6); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (char*)&t, sizeof t); LinkP l = std::make_shared<Link>(s); { std::lock_guard<std::mutex> g(linkLock); link = l; } changed(LinkState::Connected, l->remote); if (!wanted) close(l, "통신을 끔"); return l; // 여는 사이에 껐으면 바로 닫는다
     }
     void close(const LinkP& l, const std::string& why)
     {
@@ -119,7 +119,7 @@ private:
         while (n > 0)
         {
             if (l.closed || stopping) throw Error("연결이 닫힘"); if (!waitReadable(l.sock, 200)) { if (!idle && monotonicMs() > due) throw Error("T8 시간 초과(메시지가 중간에 멈춤)"); continue; }
-            int r = recv(l.sock, b, (int)std::min(n, (std::size_t)1 << 20), 0); if (r == 0) throw Error("상대가 연결을 닫음"); if (r < 0) throw Error(socketError(WSAGetLastError())); b += r; n -= r; idle = false; due = monotonicMs() + conf()->t8;
+            int r = recv(l.sock, b, (int)std::min(n, (std::size_t)1 << 20), 0); if (r == 0) throw Error("상대가 연결을 닫음"); if (r < 0) throw Error(socketError(WSAGetLastError())); b += r; n -= r; idle = false; l.lastByte = monotonicMs(); due = monotonicMs() + conf()->t8;
         }
     }
     void receiveLoop(const LinkP& l)
@@ -177,7 +177,7 @@ private:
             LinkP l = current(); if (!l) continue; const int64 now = monotonicMs();
             try
             {
-                if (!l->selected && now - l->connectedAt > conf()->t7) { close(l, "T7 시간 초과(Select 없음)"); continue; } bool late, idle; { std::lock_guard<std::mutex> g(l->control); late = now > l->controlDue; idle = l->controlDue == NEVER; } if (late) { close(l, "T6 시간 초과(응답 없음)"); continue; }
+                if (!l->selected && now - l->connectedAt > conf()->t7) { close(l, "T7 시간 초과(Select 없음)"); continue; } bool late, idle; { std::lock_guard<std::mutex> g(l->control); late = now > l->controlDue && now - l->lastByte > conf()->t6; idle = l->controlDue == NEVER; } if (late) { close(l, "T6 시간 초과(응답 없음)"); continue; }
                 if (l->selected && idle && (l->probe || (conf()->linktest > 0 && now - l->lastLinktest > conf()->linktest))) { l->probe = false; l->lastLinktest = now; std::uint32_t id = ++sys; { std::lock_guard<std::mutex> g(l->control); l->controlSys = id; l->controlDue = now + conf()->t6; } control(l, 5, 0, id, 0xFFFF); }
             }
             catch (const std::exception& e) { say(std::string("감시 오류: ") + e.what()); }
