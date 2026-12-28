@@ -263,6 +263,7 @@ class XGem : public std::enable_shared_from_this<XGem>
 
     // ================ 함수 ================
     DriverP driver() { std::lock_guard<std::mutex> l(m); return d; }
+    void needGem300(const std::string& f) { const DriverP x = driver(); if (x && !x->eq->g300) for (const char* k : { "CMS", "PJ", "CJ", "STS", "EPT" }) if (f.find(k) == 0) throw Refusal(NotSupported, "설정에서 gem300.enabled가 꺼져 있습니다"); } // 켜지 않고 부르면 성공(0)처럼 보이거나 엉뚱한 까닭이 나오는 함수가 있어 먼저 막는다
     DriverP on() { const DriverP x = driver(); if (!x) throw Refusal(state == 0 ? NotOpen : NotRunning, state == 0 ? "Initialize를 먼저 부르세요" : "Start를 먼저 부르세요"); return x; }
     ObjectP object(int64 id) { std::lock_guard<std::mutex> l(m); const auto i = objects.find(id); if (i == objects.end()) throw Refusal(BadMessage, "없는 번호 " + str(id)); return i->second; }
     void release(int64 id) { std::lock_guard<std::mutex> l(m); objects.erase(id); }
@@ -399,7 +400,7 @@ public:
     Json call(const std::string& f, const std::string& args)
     {
         Json r = Json::array(); int code = 0; std::string why;
-        try { if (f == "LastError") { std::lock_guard<std::mutex> l(m); r.add(error); } else { const auto i = table().find(f); if (i == table().end()) throw Refusal(NotSupported, "지원하지 않는 함수"); const Json a = Json::parse(args.empty() ? "[]" : args); const std::vector<Json> v = a.items(); const In in = { v }; i->second(*this, in, r); } }
+        try { if (f == "LastError") { std::lock_guard<std::mutex> l(m); r.add(error); } else { const auto i = table().find(f); if (i == table().end()) throw Refusal(NotSupported, "지원하지 않는 함수"); needGem300(f); const Json a = Json::parse(args.empty() ? "[]" : args); const std::vector<Json> v = a.items(); const In in = { v }; i->second(*this, in, r); } }
         catch (const Refusal& e) { code = e.code; why = e.what(); } catch (const std::exception& e) { code = BadArgument; why = e.what(); } if (code != 0) { r = Json::array(); note(f, why); } return Json::object({ { "ret", code }, { "out", r } });
     }
 };
