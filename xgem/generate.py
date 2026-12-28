@@ -21,6 +21,9 @@ def read():
 
 def rename(n, many): return {'auto': 'autoStart', 'params': 'parameters' if many else 'paramCount'}.get(n, n)      # 다른 뜻으로 쓰이는 말은 피한다
 
+def mfc(x): # C++에서 쓰는 인자 이름: nCount, strName, pnIds, pstrValues. docs 브랜치의 만들기.py도 같은 규칙으로 문서를 만든다
+    n = {'msg': 'msgId', 'obj': 'objectId', 'sys': 'sysbyte', 'on': 'enable'}.get(x.name, x.name); return ('p' if x.out or x.many else '') + {'i': 'n', 's': 'str', 'b': ''}[x.kind] + n[0].upper() + n[1:]
+
 def put(path, parts, comment):
     text = io.open(path, encoding='utf-8-sig', newline='').read(); nl = '\r\n' if '\r\n' in text else '\n'
     for key, lines in parts.items():
@@ -64,19 +67,19 @@ def cpp(calls):
     funcs = []; events = []; title = ''; get = {('i', 0): 'i', ('s', 0): 's', ('i', 1): 'is', ('s', 1): 'ss', ('b', 1): 'b'}
     for c in calls:
         if c.event:
-            args = ', '.join('a.%s(%d)' % (get[x.kind, int(x.many)], i) for i, x in enumerate(c.args)); n = len(c.args); names = ', '.join('A%d' % i for i in range(n)); types = ''.join(', class A%d' % i for i in range(n)); shown = ', '.join({('i', 0): 'long', ('s', 0): 'LPCTSTR', ('i', 1): 'long*', ('s', 1): 'BSTR*', ('b', 1): 'BYTE*'}[x.kind, int(x.many)] + ' ' + x.name for x in c.args)
+            args = ', '.join('a.%s(%d)' % (get[x.kind, int(x.many)], i) for i, x in enumerate(c.args)); n = len(c.args); names = ', '.join('A%d' % i for i in range(n)); types = ''.join(', class A%d' % i for i in range(n)); shown = ', '.join({('i', 0): 'long', ('s', 0): 'CString', ('i', 1): 'long*', ('s', 1): 'CString*', ('b', 1): 'BYTE*'}[x.kind, int(x.many)] + ' ' + mfc(x) for x in c.args)
             events.append('    // (%s) %s' % (shown, c.about)); events.append('    template<class O, class T%s> void %s(O* o, void (T::*f)(%s)) { struct H : xgem::Handler { O* o; void (T::*f)(%s); void run(xgem::Args& a) { (void)a; (o->*f)(%s); } }; H* h = new H; h->o = o; h->f = f; listen("%s", h); }' % (types, c.name, names, names, args, c.name))
             events.append('    template<class F> void %s(F f) { struct H : xgem::Handler { F f; H(const F& g) : f(g) {} void run(xgem::Args& a) { (void)a; f(%s); } }; listen("%s", new H(f)); }' % (c.name, args, c.name)); continue
         if c.title != title: title = c.title; funcs.append('    // ---- %s ----' % title)
-        sig = []; give = []; gets = []; k = 0
+        sig = []; give = []; gets = []; k = 0; size = lambda x: mfc(next(y for y in c.args if y.name == x.size))
         for x in c.args:
-            if x.out: sig.append(('long* ' if x.kind == 'i' else 'const xgem::Out& ') + x.name); gets.append('c.give(%d, %s%s);' % (k, x.name, ', ' + x.size if x.many else '')); k += 1
-            elif x.many: sig.append({'i': 'const long* ', 's': 'const xgem::Texts& ', 'b': 'const BYTE* '}[x.kind] + x.name); give.append('.%s(%s, %s)' % (get[x.kind, 1], x.name, 'xgem::total(%s, %s)' % (x.size, next(y.size for y in c.args if y.name == x.size)) if x.total else x.size))
-            else: sig.append(('long ' if x.kind == 'i' else 'const xgem::Text& ') + x.name); give.append('.%s(%s)' % (get[x.kind, 0], x.name))
+            if x.out: sig.append(('long* ' if x.kind == 'i' else 'const xgem::Out& ') + mfc(x)); gets.append('c.give(%d, %s%s);' % (k, mfc(x), ', ' + size(x) if x.many else '')); k += 1
+            elif x.many: sig.append({'i': 'const long* ', 's': 'const xgem::Texts& ', 'b': 'const BYTE* '}[x.kind] + mfc(x)); give.append('.%s(%s, %s)' % (get[x.kind, 1], mfc(x), 'xgem::total(%s, %s)' % (size(x), size(next(y for y in c.args if y.name == x.size))) if x.total else size(x)))
+            else: sig.append(('long ' if x.kind == 'i' else 'const xgem::Text& ') + mfc(x)); give.append('.%s(%s)' % (get[x.kind, 0], mfc(x)))
         body = 'xgem::Call c; %sreturn run("%s", c); ' % ('c%s; ' % ''.join(give) if give else '', c.name) if not gets else 'xgem::Call c; %sconst long r = run("%s", c); if (r == 0) { %s } return r; ' % ('c%s; ' % ''.join(give) if give else '', c.name, ' '.join(gets))
         funcs.append('    long %s(%s) { %s} // %s' % (c.name, ', '.join(sig), body, c.about))
     funcs.append('    // ---- 메시지의 항목 하나하나 ----')
-    for n, t, w, _, c in ITEMS: funcs.append('    long Set%sItem(long obj, const %s* values, long count) { return setItem(obj, "%s", values, count, %d); }' % (n, c, t, w)); funcs.append('    long Get%sItem(long obj, %s* values, long* count, long size) { return getItem(obj, "%s", values, count, size, %d); }' % (n, c, t, w))
+    for n, t, w, _, c in ITEMS: funcs.append('    long Set%sItem(long nObjectId, const %s* pValues, long nCount) { return setItem(nObjectId, "%s", pValues, nCount, %d); }' % (n, c, t, w)); funcs.append('    long Get%sItem(long nObjectId, %s* pValues, long* pnCount, long nSize) { return getItem(nObjectId, "%s", pValues, pnCount, nSize, %d); }' % (n, c, t, w))
     return {'함수': funcs, '이벤트': events}
 
 # ---------------- 시험용 ----------------
