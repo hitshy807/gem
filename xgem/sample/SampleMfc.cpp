@@ -42,6 +42,7 @@ protected:
         m_XGem.OnGEMReqPPList(this, &CEqSampleDlg::OnGEMReqPPListExgemctrl1);
         if (Check(_T("Initialize"), m_XGem.Initialize(m_strCfg))) Check(_T("Start"), m_XGem.Start()); return TRUE;
     }
+    virtual void OnOK() {}   // Enter로 창이 닫히지 않게
     afx_msg void OnDestroy() { m_XGem.Stop(); m_XGem.Close(); CDialog::OnDestroy(); }
     void OnXGemStateEventExgemctrl1(long nState) { CString s; s.Format(_T("드라이버 상태 %ld"), nState); AddLog(s); if (nState == 4) Check(_T("GEMSetEstablish"), m_XGem.GEMSetEstablish(1)); } // 4가 되면 서버와 통신을 켠다
     void OnGEMControlStateChangedExgemctrl1(long nState) { CString s; s.Format(_T("제어 상태 %ld"), nState); AddLog(s); }

@@ -1,4 +1,4 @@
-# api.txt로 XGemNet.cs, XGem.h, 사용설명서의 '만들어진 부분'과 test\xgem_every.hpp를 다시 쓴다. api.txt를 고친 뒤에 python xgem\generate.py
+# api.txt로 XGemNet.cs, XGem.h의 '만들어진 부분'과 test\xgem_every.hpp를 다시 쓴다. api.txt를 고친 뒤에 python xgem\generate.py. API 문서는 docs 브랜치의 만들기.py가 이 표를 읽어 만든다
 import io, os, re
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -89,19 +89,7 @@ def every(calls): # XGem.h의 이벤트를 XGEM 모양의 멤버 함수와 람�
     for n, *_ in ITEMS: four.append('        run("Set%sItem", g.Set%sItem(0, 0, 0)); run("Get%sItem", g.Get%sItem(0, 0, 0, 0));' % (n, n, n, n))
     return ['// generate.py가 만든다. 직접 고치지 않는다', 'struct Every : Rows', '{'] + one + ['    void members(CXGem& g)', '    {'] + two + ['    }', '    void lambdas(CXGem& g)', '    {'] + three + ['    }', '    void functions(CXGem& g)', '    {'] + four + ['    }', '};']
 
-# ---------------- 사용설명서 ----------------
-def table(calls):
-    def esc(s): return s.replace('&', '&amp;').replace('<', '&lt;')
-    rows = []; title = ''
-    for c in calls:
-        if c.title != title:
-            if title: rows.append('</tbody></table></details>')
-            title = c.title; same = [x for x in calls if x.title == title]; rows.append('<details><summary>%s <span class="n">함수 %d · 이벤트 %d</span></summary><table class="api"><tbody>' % (esc(title), sum(not x.event for x in same), sum(x.event for x in same)))
-        rows.append('<tr%s><td><code>%s</code></td><td>%s</td></tr>' % (' class="off"' if c.off else ' class="ev"' if c.event else '', c.name, esc(c.about) + (' <b>지원 안 함</b>' if c.off else '')))
-    rows.append('</tbody></table></details>'); return {'함수 목록': rows}
-
 if __name__ == '__main__':
-    calls = read(); put(os.path.join(here, 'XGemNet.cs'), cs(calls), '// %s'); put(os.path.join(here, 'XGem.h'), cpp(calls), '// %s'); manual = os.path.join(here, '사용설명서.html')
-    if os.path.exists(manual): put(manual, table(calls), '<!-- %s -->')
+    calls = read(); put(os.path.join(here, 'XGemNet.cs'), cs(calls), '// %s'); put(os.path.join(here, 'XGem.h'), cpp(calls), '// %s')
     io.open(os.path.join(here, '..', 'test', 'xgem_every.hpp'), 'w', encoding='utf-8', newline='\n').write('\n'.join(every(calls)) + '\n')
     print('함수 %d개, 이벤트 %d개' % (sum(not c.event for c in calls), sum(c.event for c in calls)))

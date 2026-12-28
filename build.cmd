@@ -33,8 +33,10 @@ del bin\%ARCH%\GemDriver.exp
 set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 if exist xgem\XGemNet.cs "%CSC%" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /warnaserror+ /nowarn:1591 /target:library /doc:bin\%ARCH%\XGemNet.xml /out:bin\%ARCH%\XGemNet.dll xgem\XGemNet.cs || exit /b 1
 if not exist test\unit.cpp goto done
-cl %OPT% /c test\unit.cpp /Fo%OBJ%\ || exit /b 1
+cl %OPT% /c test\unit.cpp test\host.cpp /Fo%OBJ%\ || exit /b 1
 link /nologo /out:bin\GemUnit.exe %OBJ%\unit.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
+rem GemHost.exe plays the customer host by hand, to try an equipment program on this PC
+link /nologo /out:bin\GemHost.exe %OBJ%\host.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
 cl %OPT% /c test\dll_host.cpp test\dll_test.cpp test\xgem_test.cpp /Fo%OBJ%\ || exit /b 1
 link /nologo /out:bin\%ARCH%\GemDllHost.exe %OBJ%\dll_host.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
 link /nologo /out:bin\%ARCH%\GemDllTest.exe %OBJ%\dll_test.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
