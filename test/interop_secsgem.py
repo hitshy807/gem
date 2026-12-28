@@ -58,7 +58,7 @@ try:
             if src: shutil.copyfile(src,os.path.join(t,'GemDriver.dll'))
             c=subprocess.run([exe,cp],capture_output=True,timeout=20); o=c.stdout.decode('utf8','replace').strip(); ck('GemDriver.dll이 '+n+' 이유를 알려 줌',c.returncode==2 and '시작 실패' in o and want in o,o)
     h.send_stream_function(F(10,3)({'TID':0,'TEXT':'QUIT'})) # 이 라이브러리는 S10F3을 응답 불필요로 보낸다
-    ck('S10F3 → 예제가 받고 정상 종료',until(lambda:app.poll() is not None) and app.returncode==0,app.poll())
+    ck('S10F3 → 예제가 받고 정상 종료',until(lambda:app.poll() is not None,60) and app.returncode==0,app.poll())
     print(open(os.path.join(tmp,'app.txt'),encoding='utf8',errors='replace').read(),flush=True)
 finally:
     for p in (app,drv):

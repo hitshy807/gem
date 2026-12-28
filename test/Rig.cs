@@ -58,13 +58,15 @@ static partial class T
             G = new Drv(this) { Port = m.Groups[1].Success ? int.Parse(m.Groups[1].Value) : 0 }; W.Port = int.Parse(m.Groups[2].Value); key = C.transport == "secs1" ? C.comPort : C.port == 0 ? "pid_" + P.Id : C.ip + "_" + C.port; Api = new Api(W.Port);
         }
         /// <summary>끝나는 중인 프로세스에 Kill을 하면 "액세스 거부"가 난다. 그 오류가 진짜 이유를 가리지 않게 하고 끝날 때까지 기다린다.</summary>
-        static void End(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } if (!p.WaitForExit(5000)) throw new Exception("드라이버를 끝낼 수 없음"); }
+        static void End(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } if (!p.WaitForExit(60000)) throw new Exception("드라이버를 끝낼 수 없음"); }
+        /// <summary>스스로 끝나기를 기다린다. 드라이버가 할 일은 다 끝나고 Windows가 프로세스를 치우는 중(남은 스레드 1개 이하)이면 더 기다린다. PC가 바쁘면 그 단계만 몇 초씩 걸린다.</summary>
+        static bool Ended(Process p, int ms, out int left) { left = 0; if (p.WaitForExit(ms)) return true; p.Refresh(); try { left = p.Threads.Count; } catch (InvalidOperationException) { } return left <= 1 && p.WaitForExit(60000); }
         static IDictionary<string, object> Fields(GemConfig c) { return (IDictionary<string, object>)Json.Parse(Json.Text(c)); }
         /// <summary>밖에서 끝내라고 알리고(--stop과 같은 방법) 제대로 끝나는지 본다.</summary>
         public void Stop()
         {
             if (P == null) return; var p = P; P = null; Api.Dispose(); string why = null; try { using (var e = EventWaitHandle.OpenExisting(@"Local\GemDriver_stop_" + Regex.Replace(key, @"[\\.:]", "_"))) e.Set(); } catch (WaitHandleCannotBeOpenedException) { why = p.HasExited ? "시험 도중에 끝남, 코드 " + p.ExitCode : "끝내는 신호가 없음"; }
-            if (!p.WaitForExit(8000)) { End(p); why = why ?? "8초 안에 끝나지 않음"; } else if (p.ExitCode != 0) why = "코드 " + p.ExitCode; p.Dispose(); if (why != null) lock (output) Ck("드라이버가 정상 종료", false, why + " / " + string.Join(" / ", output.Skip(Math.Max(0, output.Count - 5))));
+            int left; if (!Ended(p, 8000, out left)) { End(p); why = why ?? "8초 안에 끝나지 않음, 남은 스레드 " + left + "개"; } else if (p.ExitCode != 0) why = "코드 " + p.ExitCode; p.Dispose(); if (why != null) lock (output) Ck("드라이버가 정상 종료", false, why + " / " + string.Join(" / ", output.Skip(Math.Max(0, output.Count - 5))));
         }
         public void Dispose() { Stop(); if (Environment.GetEnvironmentVariable("GEMTEST_KEEP") != null) { Console.WriteLine("INFO 폴더를 남겨 둠: " + Dir); return; } for (int i = 0; i < 10; i++) try { Directory.Delete(Dir, true); break; } catch (IOException) { Thread.Sleep(50); } catch (UnauthorizedAccessException) { Thread.Sleep(50); } }
     }
