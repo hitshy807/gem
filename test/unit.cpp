@@ -67,9 +67,16 @@ static void files(const std::string& dir)
     int64 tick = 0; ck("시계 형식", parseClock("20261223154530", tick) && formatTime(tick, "yyyy-MM-dd HH:mm:ss") == "2026-12-23 15:45:30" && parseClock("2026122315453012", tick) && formatTime(tick, "ss.ff") == "30.12" && !parseClock("20261323154530", tick) && !parseClock("20260229000000", tick) && parseClock("20280229000000", tick)); ck("Base64", unbase64(base64(std::string("\0\xFF\x10", 3))) == std::string("\0\xFF\x10", 3) && base64("ab") == "YWI=" && refused([] { unbase64("a*b="); }));
 }
 
+static void config(const std::string& dir)
+{
+    const std::string p = combine(dir, "c.json"); const auto why = [&p](const std::string& j) { writeFile(p, j); try { Config::load(p); } catch (const Error& e) { return std::string(e.what()); } return std::string(); }; const auto tells = [&why](const char* j, const char* text) { return why(j).find(text) != std::string::npos; };
+    ck("설정: 이름을 잘못 적은 항목을 찾아 줌", tells("{\"devicedId\":1}", "모르는 항목 'devicedId'") && tells("{\"variables\":[{\"id\":1},{\"id\":2,\"nmae\":\"A\"}]}", "variables: 2번째: 모르는 항목 'nmae'") && tells("{\"gem300\":{\"slot\":25}}", "gem300: 모르는 항목 'slot'") && tells("{\"events\":[5]}", "events: 1번째"), why("{\"events\":[5]}"));
+    ck("설정: 대소문자가 달라도 읽고, _나 /로 시작하는 설명글은 넘어감", why("{\"_memo\":\"적어 둔 글\",\"DeviceId\":7,\"events\":[{\"id\":1,\"//\":\"설명\"}]}").empty() && Config::load(p)->deviceId == 7);
+}
+
 int main()
 {
     SetConsoleOutputCP(CP_UTF8); const int64 t = monotonicMs(); const std::string dir = combine(fullPath(narrow([] { wchar_t b[MAX_PATH + 1]; GetTempPathW(MAX_PATH, b); return std::wstring(b); }())), "gemunit_" + str(GetCurrentProcessId())); makeFolders(dir);
-    try { codec(); text(); sml(); files(dir); } catch (const std::exception& e) { ck(std::string("예상하지 못한 오류 ") + e.what(), false); }
+    try { codec(); text(); sml(); files(dir); config(dir); } catch (const std::exception& e) { ck(std::string("예상하지 못한 오류 ") + e.what(), false); }
     for (const std::string& d : { combine(dir, "log"), dir }) { for (const auto& n : listFiles(d, "*")) removeFile(combine(d, n)); RemoveDirectoryW(wide(d).c_str()); } char sec[16]; std::snprintf(sec, sizeof sec, "%.1f", (monotonicMs() - t) / 1000.0); std::cout << "== unit: " << passed << " 통과, " << failed << " 실패, " << sec << "초" << std::endl; return failed ? 1 : 0;
 }

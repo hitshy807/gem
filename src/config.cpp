@@ -2,6 +2,7 @@
 #include "gem300.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 namespace gem {
 
@@ -15,21 +16,28 @@ void take(const Json& j, bool& v) { v = j.truth(); }
 void take(const Json& j, Json& v) { v = j; }
 void take(const Json& j, std::map<std::string, int64>& v) { for (const auto& m : j.members()) v[m.first] = m.second.integer(); }
 void take(const Json& j, VarDef& v); void take(const Json& j, EcDef& v); void take(const Json& j, EventDef& v); void take(const Json& j, AlarmDef& v); void take(const Json& j, CommandDef& v); void take(const Json& j, PortDef& v); void take(const Json& j, BufferDef& v); void take(const Json& j, Gem300Config& v);
-template<class T> void take(const Json& j, std::vector<T>& v) { v.clear(); for (const auto& x : j.items()) { T t; take(x, t); v.push_back(t); } }
-template<class T> void field(const Json& j, const char* name, T& v) { const Json* x = j.findAnyCase(name); if (x) try { take(*x, v); } catch (const Error& e) { throw Error(std::string(name) + ": " + e.what()); } } // 적지 않은 항목은 기본값
-#define F(name) field(j, #name, v.name)
-void take(const Json& j, VarDef& v) { F(id); F(name); F(type); F(unit); F(builtin); F(value); F(limitMin); F(limitMax); F(limitEvent); }
-void take(const Json& j, EcDef& v) { F(id); F(name); F(type); F(unit); F(builtin); F(min); F(max); F(value); }
-void take(const Json& j, EventDef& v) { F(id); F(name); F(builtin); }
-void take(const Json& j, AlarmDef& v) { F(id); F(text); F(category); F(setEvent); F(clearEvent); F(enabled); }
-void take(const Json& j, CommandDef& v) { F(name); F(parameters); }
-void take(const Json& j, PortDef& v) { F(id); F(inService); field(j, "auto", v.automatic); F(location); }
-void take(const Json& j, BufferDef& v) { F(id); F(type); F(capacity); }
-void take(const Json& j, Gem300Config& v) { F(enabled); F(varBase); F(eventBase); F(variableIds); F(eventIds); F(loadPorts); F(buffers); F(locations); F(eptModules); F(slots); F(maxProcessJobs); F(maxControlJobs); F(activeControlJobs); F(listOrder); F(needControlJob); F(confirmJobs); F(checkRecipe); F(acceptInLocal); F(programSelects); F(programStarts); F(startBeforeSlotMap); }
+template<class T> void take(const Json& j, std::vector<T>& v) { v.clear(); int n = 0; for (const auto& x : j.items()) { n++; T t; try { take(x, t); } catch (const Error& e) { throw Error(str(n) + "번째: " + e.what()); } v.push_back(t); } }
+/// 설정의 객체 하나를 읽는다. 적지 않은 항목은 기본값이고, 모르는 이름이 적혀 있으면 잘못 적은 것으로 본다. _ / # 으로 시작하는 이름은 설명글로 보고 넘어간다
+struct Reader
+{
+    const Json& j; std::set<std::string> asked; explicit Reader(const Json& x) : j(x) {}
+    template<class T> void field(const char* name, T& v) { asked.insert(upper(name)); const Json* x = j.findAnyCase(name); if (x) try { take(*x, v); } catch (const Error& e) { throw Error(std::string(name) + ": " + e.what()); } }
+    void end() const { std::vector<std::string> bad; for (const auto& m : j.members()) if (!asked.count(upper(m.first)) && (m.first.empty() || !std::strchr("_/#", m.first[0]))) bad.push_back("'" + m.first + "'"); if (!bad.empty()) throw Error("모르는 항목 " + join(bad, ", ") + ". 이름을 잘못 적었는지 보세요"); }
+};
+#define F(name) r.field(#name, v.name)
+void take(const Json& j, VarDef& v) { Reader r(j); F(id); F(name); F(type); F(unit); F(builtin); F(value); F(limitMin); F(limitMax); F(limitEvent); r.end(); }
+void take(const Json& j, EcDef& v) { Reader r(j); F(id); F(name); F(type); F(unit); F(builtin); F(min); F(max); F(value); r.end(); }
+void take(const Json& j, EventDef& v) { Reader r(j); F(id); F(name); F(builtin); r.end(); }
+void take(const Json& j, AlarmDef& v) { Reader r(j); F(id); F(text); F(category); F(setEvent); F(clearEvent); F(enabled); r.end(); }
+void take(const Json& j, CommandDef& v) { Reader r(j); F(name); F(parameters); r.end(); }
+void take(const Json& j, PortDef& v) { Reader r(j); F(id); F(inService); r.field("auto", v.automatic); F(location); r.end(); }
+void take(const Json& j, BufferDef& v) { Reader r(j); F(id); F(type); F(capacity); r.end(); }
+void take(const Json& j, Gem300Config& v) { Reader r(j); F(enabled); F(varBase); F(eventBase); F(variableIds); F(eventIds); F(loadPorts); F(buffers); F(locations); F(eptModules); F(slots); F(maxProcessJobs); F(maxControlJobs); F(activeControlJobs); F(listOrder); F(needControlJob); F(confirmJobs); F(checkRecipe); F(acceptInLocal); F(programSelects); F(programStarts); F(startBeforeSlotMap); r.end(); }
 void take(const Json& j, Config& v)
 {
+    Reader r(j);
     F(transport); F(mode); F(ip); F(port); F(deviceId); F(checkDeviceId); F(t3); F(t5); F(t6); F(t7); F(t8); F(linktest); F(commDelay); F(comPort); F(baud); F(t1Ms); F(t4); F(retry); F(t2); F(multiBlockInquire); F(model); F(softwareRevision); F(idFormat); F(initialControl); F(onlineMode); F(onlineCheck); F(clockFormat); F(setSystemClock);
-    F(apiPort); F(hostReplySeconds); F(recipeDir); F(recipeBodyFormat); F(allowHostRecipeDelete); F(recipeMaxBytes); F(spoolEnabled); F(spoolOverwrite); F(spoolMax); F(spoolMaxTransmit); F(gem300); F(logDir); F(dataDir); F(logDays); F(logMaxLines); F(passthrough); F(askFirst); F(xgem); F(variables); F(constants); F(events); F(alarms); F(commands);
+    F(apiPort); F(hostReplySeconds); F(recipeDir); F(recipeBodyFormat); F(allowHostRecipeDelete); F(recipeMaxBytes); F(spoolEnabled); F(spoolOverwrite); F(spoolMax); F(spoolMaxTransmit); F(gem300); F(logDir); F(dataDir); F(logDays); F(logMaxLines); F(passthrough); F(askFirst); F(xgem); F(variables); F(constants); F(events); F(alarms); F(commands); r.end();
 }
 #undef F
 
