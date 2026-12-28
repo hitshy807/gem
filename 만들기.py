@@ -1,7 +1,7 @@
 # 문서를 고친 뒤에 python 만들기.py. 코드 브랜치(main)의 xgem/api.txt로 API문서.md의 함수 목록을 채우고, .md 파일마다 html 폴더에 같은 내용의 HTML을 만든다
 import base64, html, io, os, re, subprocess
 
-here = os.path.dirname(os.path.abspath(__file__)); DOCS = ['사용설명서', 'API문서', '시험결과']
+here = os.path.dirname(os.path.abspath(__file__)); DOCS = ['개요', '사용설명서', 'API문서', '시험결과']
 
 # ---------------- 함수 목록 ----------------
 def api():
