@@ -41,7 +41,7 @@ def inline(s):
     def hold(x): keep.append(x); return '\0%d\0' % (len(keep) - 1)
     s = re.sub(r'`([^`]+)`', lambda m: hold('<code>%s</code>' % html.escape(m[1], False)), s); s = html.escape(s, False).replace(r'\_', '_').replace(r'\*', '\1')
     s = re.sub(r'!\[([^\]]*)\]\(([^)]+)\)', lambda m: hold(picture(m[2], m[1])), s)
-    s = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', lambda m: '<a href="%s">%s</a>' % (re.sub(r'\.md(?=#|$)', '.html', m[2]), m[1]), s); s = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', s).replace('\1', '*')
+    s = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', lambda m: '<a href="%s">%s</a>' % (m[2] if m[2].startswith('http') else re.sub(r'\.md(?=#|$)', '.html', m[2]), m[1]), s); s = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', s).replace('\1', '*')
     while '\0' in s: s = re.sub('\0(\\d+)\0', lambda m: keep[int(m[1])], s)
     return s
 def cells(l): return [c.strip() for c in re.split(r'(?<!\\)\|', l.strip().strip('|'))]
