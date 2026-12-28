@@ -156,7 +156,7 @@ class Program
 </section>
 <section>
 <h2 id="6-고객사-서버에-연결하기">6. 고객사 서버에 연결하기</h2>
-<ol><li>고객사 사양서대로 번호를 적고 <code>--check</code>로 확인합니다.</li><li><code>passive</code>면 장비 PC의 방화벽에서 <code>port</code>를 엽니다. <code>active</code>면 <code>ip</code>와 <code>port</code>에 서버 주소를 적습니다.</li><li>연결한 뒤에는 <code>gem_config.json</code> 옆의 <code>log</code> 폴더를 봅니다. 주고받은 메시지가 날짜별로 모두 남습니다.</li><li>고객사에 물어봅니다.<ul><li>접속한 뒤에 장비의 현재 상태를 조회하는지. 온라인이 되기 전에 생긴 이벤트는 서버에 가지 않습니다.</li><li>통신이 끊긴 동안의 보고를 나중에 받을지(S6F23). 서버가 이 메시지를 보낼 때만 <code>spoolEnabled</code>를 켭니다. 보내지 않는데 켜면 다시 접속한 뒤에도 보고가 쌓이기만 합니다.</li><li>GEM300이면 <code>ProcessOrderMgmt</code>에서 "적힌 순서대로"가 몇 번인지(기본 3, <code>listOrder</code>로 바꿈), S14F20과 S3F32의 모양이 어떤지.</li></ul></li></ol>
+<ol><li>고객사 사양서대로 번호를 적고 <code>--check</code>로 확인합니다.</li><li>장비 1대로 72시간 이상 모의운전합니다. 고객사 서버에는 이 자체 시험을 마친 뒤에 연결합니다.</li><li><code>passive</code>면 장비 PC의 방화벽에서 <code>port</code>를 엽니다. <code>active</code>면 <code>ip</code>와 <code>port</code>에 서버 주소를 적습니다.</li><li>연결한 뒤에는 <code>gem_config.json</code> 옆의 <code>log</code> 폴더를 봅니다. 주고받은 메시지가 날짜별로 모두 남습니다.</li><li>고객사에 물어봅니다.<ul><li>접속한 뒤에 장비의 현재 상태를 조회하는지. 온라인이 되기 전에 생긴 이벤트는 서버에 가지 않습니다.</li><li>통신이 끊긴 동안의 보고를 나중에 받을지(S6F23). 서버가 이 메시지를 보낼 때만 <code>spoolEnabled</code>를 켭니다. 보내지 않는데 켜면 다시 접속한 뒤에도 보고가 쌓이기만 합니다.</li><li>GEM300이면 <code>ProcessOrderMgmt</code>에서 "적힌 순서대로"가 몇 번인지(기본 3, <code>listOrder</code>로 바꿈), S14F20과 S3F32의 모양이 어떤지.</li></ul></li></ol>
 </section>
 <section>
 <h2 id="7-잘-안-될-때">7. 잘 안 될 때</h2>
