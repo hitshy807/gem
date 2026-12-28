@@ -1,0 +1,20 @@
+PASS C, DLL  (32 통과, 0 실패 (4.5초))
+PASS C, DLL: 서버가 받은 맵
+PASS C, DLL: 보내면 안 되는 요청
+PASS C, exe  (32 통과, 0 실패 (3.8초))
+PASS C, exe: 서버가 받은 맵
+PASS C, exe: 보내면 안 되는 요청
+PASS C++, DLL  (37 통과, 0 실패 (4.6초))
+PASS C++, DLL: 서버가 받은 맵
+PASS C++, DLL: 보내면 안 되는 요청
+PASS C++, exe  (35 통과, 0 실패 (4.0초))
+PASS C++, exe: 서버가 받은 맵
+PASS C++, exe: 보내면 안 되는 요청
+PASS C#, DLL  (37 통과, 0 실패 (4.8초))
+PASS C#, DLL: 서버가 받은 맵
+PASS C#, DLL: 보내면 안 되는 요청
+PASS C#, exe  (35 통과, 0 실패 (4.1초))
+PASS C#, exe: 서버가 받은 맵
+PASS C#, exe: 보내면 안 되는 요청
+== 스트립 정보와 맵, x64: 18 통과, 0 실패 (27초)
+exit 0

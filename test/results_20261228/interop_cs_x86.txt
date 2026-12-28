@@ -20,7 +20,7 @@ PASS 끊었다가 재접속
 PASS 재접속 뒤 조회 
 == client_c: 43 pass, 0 fail
 PASS C 집중 시험 
-INFO 한 건에 0.734ms
+INFO 한 건에 0.039ms
 == client_ui: 13 통과, 0 실패
 PASS 화면 프로그램 시험 0
 PASS GemDriver.exe 강제 종료 후 재시작 
@@ -29,7 +29,7 @@ PASS 재시작 뒤 보고 설정 유지, 이벤트 도착 [{'DATAID': 1, 'CEID':
 PASS S10F3 → 예제가 받고 정상 종료 0
 GemDriver 연결
 값 설정 성공
-맵 올리기 성공 ack=0
+맵 올리기 성공
 서버 명령: START
 레시피 받음: RCP_A
 GemDriver 끊김

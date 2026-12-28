@@ -20,8 +20,8 @@
 Visual Studio 2019 이상(C++를 사용한 데스크톱 개발)이 필요합니다. 따로 받을 라이브러리는 없고, 만든 파일은 다른 PC에 복사만 하면 됩니다.
 
 ```
-build.cmd all              드라이버와 시험 프로그램
-build_samples.cmd x64      예제 (32비트는 x86)
+.\build.cmd all              드라이버와 시험 프로그램
+.\build_samples.cmd x64      예제 (32비트는 x86)
 ```
 
 | 만들어지는 파일 | 쓰는 곳 |
@@ -45,21 +45,23 @@ build_samples.cmd x64      예제 (32비트는 x86)
 
 ## 시험
 
-`test\run_all.cmd`가 이 폴더만으로 되는 시험을 exe, 64비트 DLL, 32비트 DLL 순서로 모두 돌립니다(약 16분). 결과 원본은 `test\results_20261228`에 있습니다. 시간을 재는 시험이 있으므로 PC가 한가할 때 돌리세요.
+`test\run_all.cmd`가 이 폴더만으로 되는 시험을 exe, 64비트 DLL, 32비트 DLL 순서로 모두 돌립니다(약 18분). 결과 원본은 `test\results_20261228`에 있습니다. 시간을 재는 시험이 있으므로 PC가 한가할 때 돌리세요.
 
 | 시험 | 내용 | 항목 |
 |---|---|---|
-| `bin\GemUnit.exe` | 메시지·JSON·SML 변환, 설정 파일, 저장 파일, 로그 | 42 |
+| `bin\GemUnit.exe` | 메시지·JSON·SML 변환, 설정 파일, 저장 파일, 로그 | 64 |
 | `bin\GemTest.exe codec` | 메시지를 드라이버에 보냈다가 돌려받아 비교 | 11 |
-| `… hsms`, `gem`, `spool` | 이더넷 통신, 기본 기능, 끊긴 동안의 보고 | 18, 69, 14 |
-| `… more` | 한계값 감시, 항목형 레시피, 실행 파일 명령 등 | 84 |
+| `… hsms`, `gem`, `spool` | 이더넷 통신, 기본 기능, 끊긴 동안의 보고 | 18, 70, 16 |
+| `… more` | 한계값 감시, 항목형 레시피, 실행 파일 명령 등 | 85 |
 | `… serial`, `serialnoise` | 직렬 통신, 잡음이 섞인 선로 | 31, 2 |
 | `… gem300`, `gem300rand` | GEM300 절차, 무작위 요청 | 186, 4 |
 | `… fuzz` | 엉터리 메시지와 명령에도 죽지 않는지 | 5 |
 | `… soak 40` | 연속 운전 40초. `test\run_soak.cmd 72`는 72시간 | 6 |
 | `bin\x64\GemDllTest.exe` | DLL 켜고 끄기, 막힌 통신, 잘못 쓴 경우 | 74 |
-| `bin\x64\GemXgemTest.exe` | XGEM과 이름이 같은 함수와 이벤트(C++), 예제와 대화 | 310 |
+| `bin\x64\GemXgemTest.exe` | XGEM과 이름이 같은 함수와 이벤트(C++), 예제와 대화 | 350 |
 | `bin\x64\xgem_net_test.exe` | 위와 같음(C#) | 28 |
+| `python test\network.py` | 느리거나 끊기는 네트워크, 답하지 않는 서버. Python 3이 필요함 | 100 |
+| `python test\strip_bindings.py x64` | 스트립 정보와 맵(C, C++, C#). Python 3이 필요함 | 18 |
 
 - `GemTest.exe`는 보통 exe를 시험합니다. `set GEMTEST_DRIVER=x64\GemDllHost.exe`를 먼저 치면 같은 시험을 DLL로 합니다.
 - 서버 역할의 통신 코드(`test\peer`)는 C#으로 따로 만들었습니다. 드라이버와 시험이 같은 코드를 쓰면 같은 실수를 놓치기 때문입니다.

@@ -27,14 +27,12 @@ PASS 예제가 스스로 다시 붙어 명령 수락
 PASS 재시작 뒤 보고 설정 유지, 이벤트 도착 [{'DATAID': 1, 'CEID': 1000, 'RPT': [{'RPTID': 1000, 'V': ['LOT-88', '']}]}]
 PASS S10F3 → 예제가 받고 정상 종료 0
 GemDriver 연결
-제어 상태: OnlineRemote
 값 설정 성공
-맵 올리기 성공 ack=0
+맵 올리기 성공
 서버 명령: START / LOTID=LOT-77
 레시피 받음: RCP_A
 GemDriver 끊김
 GemDriver 연결
-제어 상태: OnlineRemote
 서버 명령: START / LOTID=LOT-88
 서버 메시지: QUIT
 GemDriver 끊김

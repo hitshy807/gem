@@ -19,7 +19,8 @@ PASS 끊었다가 재접속
 PASS 재접속 뒤 조회 
 == client_c: 45 pass, 0 fail
 PASS C 집중 시험 
-INFO 한 건에 0.029ms
+INFO 한 건에 0.014ms
+끝낸 GemClient입니다. 새로 만드세요
 끝낸 GemClient입니다. 새로 만드세요
 끝낸 GemClient입니다. 새로 만드세요
 == client_ui dll: 13 통과, 0 실패
@@ -34,8 +35,8 @@ PASS S10F3 → 예제가 받고 정상 종료 0
 GemDriver 연결
 제어 상태: OnlineRemote
 값 설정 성공
+맵 올리기 성공
 서버 명령: START
-맵 올리기 성공 ack=0
 레시피 받음: RCP_A
 GemDriver 연결
 제어 상태: OnlineRemote

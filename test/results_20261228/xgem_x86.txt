@@ -11,11 +11,12 @@ PASS 함수를 모두 부를 수 있고, Initialize 전에는 실패로 알림  
 == gem
 PASS Initialize 전에 부르면 -10009
 PASS 없는 설정 파일은 -10012  (설정 파일이 없습니다: C:\GEM_Driver\nope.cfg)
-PASS XGEM의 프로젝트 파일이나 폴더를 가리키면 같은 폴더의 gem_config.json  (0 0 gem_config.json이 아니고, [XGEM]에 ProjectPath도 없습니다: C:\GEM_Driver\bin\x86\xgem_test_88248\gem\bad.cfg)
-PASS 틀린 설정 파일  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_88248\gem\bad.cfg
-JSON 오류: 값이 없음 (10번째))
-PASS Initialize  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_88248\gem\bad.cfg
-JSON 오류: 값이 없음 (10번째))
+PASS XGEM의 프로젝트 파일이나 폴더를 가리키면 같은 폴더의 gem_config.json  (0 0 gem_config.json이 아니고, [XGEM]에 ProjectPath도 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\gem\bad.cfg)
+PASS 메모장에서 유니코드로 저장한 .cfg와 gem_config.json  (0 0 gem_config.json이 아니고, [XGEM]에 ProjectPath도 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\gem\bad.cfg)
+PASS 틀린 설정 파일  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\gem\bad.cfg
+JSON 오류: 값이 없음 (1번째 줄, 11번째 글자))
+PASS Initialize  (설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\gem\bad.cfg
+JSON 오류: 값이 없음 (1번째 줄, 11번째 글자))
 PASS 두 번 부르면 -10001, Start 전에 다른 함수는 -10008
 PASS 설정 읽기
 PASS Start  (PORT에 쓸 수 없는 값: x (1~65535))
@@ -81,7 +82,9 @@ PASS 온라인 요청을 거절
 PASS   답
 PASS 받아들임
 PASS   답
-PASS 답하지 않으면 정한 시간(2초) 뒤에 거절  (1, 2006ms)
+PASS 서버의 오프라인 요청에 답하기 전에 작업자가 오프라인으로 바꾸면 작업자가 바꾼 상태(1)로 남음  (GEMReqOffline(#,5,3) GEMControlStateChanged(1))
+PASS   다시 온라인
+PASS 답하지 않으면 정한 시간(2초) 뒤에 거절  (1, 2016ms)
 PASS   늦게 답하면 -10018  (이미 답했거나 답할 시간이 지났습니다)
 == recipe
 PASS 시작
@@ -248,10 +251,15 @@ PASS 서버가 내보내라고 함
 PASS   답(나중에 끝남)
 PASS   취소했다가 다시
 PASS 내보내기 시작
+PASS   시작한 뒤에 취소하면 포트가 풀림
+PASS   다른 캐리어를 예약할 수 있음
+PASS   다시 시작
 PASS 로드포트로 옮김
 PASS CMSReqCarrierIn: 다시 넣기
 PASS   치워짐 신호가 와도 캐리어 정보는 남음
 PASS 캐리어 정보 지우기
+PASS 보관 칸에 있는 번호를 로드포트에서 읽으면 음수  (-30271 0)
+PASS   그 캐리어가 그 포트로 나온 뒤: 진행, 돌려보내기
 == substrate
 PASS 시작
 PASS 꺼내서 옮기고 처리
@@ -288,6 +296,40 @@ PASS   기판
 PASS 하던 잡을 이어서 끝냄
 PASS 잡을 지우기
 PASS   모두 지우기
+== again
+PASS 시작
+PASS 서버가 이벤트를 켜고, 가동 상태의 작업 이름과 까닭을 보고로 정함
+PASS 다른 자리에 있는 번호를 또 읽으면 음수  (OBJECT IDENTIFIER IN USE: C1 (코드 11))
+PASS   서버가 그 포트의 것을 돌려보냄
+PASS   답, 다른 포트의 캐리어는 그대로
+PASS   서버가 바른 번호를 알려 줌
+PASS   답
+PASS 미리 알려 준 캐리어를 못 읽음: 서버가 번호를 주면 진행
+PASS   잘못 읽음
+PASS 예약된 포트에서 남의 번호를 읽었다가 못 읽음으로 알림: 서버가 진행시킴
+PASS   확인된 뒤의 다른 번호는 거절하고 그대로 둠  ([3 [[3 'UNKNOWN OBJECT INSTANCE: WRONG']]] C1@LP1:2 C6@LP2:2 )
+PASS 서버가 기판 번호를 바로잡음
+PASS   그 뒤로는 바로잡은 번호로
+PASS   옛 번호는 없는 기판
+PASS 되살린 대기 잡의 준비 시작은 서버에 보고함  (UNKNOWN OBJECT INSTANCE: C1.01 (코드 3))
+PASS   지우고 같은 이름으로 만든 잡은 새 내용 그대로
+PASS 캐리어 태그의 한글
+PASS 가동 상태의 한글: 거절하지 않고, 다음 호출도 됨  (UNKNOWN OBJECT INSTANCE: C1.01 (코드 3))
+PASS   서버에는 이 PC의 문자 코드로 감
+PASS 시작
+PASS GEMSetECVChanged: 하나라도 틀리면 아무것도 바꾸지 않음  (-30274 ["S1","30","A"])
+PASS GEMSetVariable: 변수와 설정값을 함께 넣어도 같음  (-30274 ["S1","30","A"])
+PASS   모두 맞으면 바뀜  (["S2","60","가나"])
+PASS   서버에는 이 PC의 문자 코드로 감
+PASS idFormat(U2)으로 보낼 수 없는 보고 번호는 받아들이지 않음
+PASS GEMSetPPChanged: 한글 레시피 이름  (0 허용 범위를 벗어난 값)
+PASS 유니코드(W) 형식의 설정값과 모델 이름  (0 ["가나","장비"] 	<W[6] "가나">
+	<W[6] "장비">
+["Wide"] ["가"] [""] [""] [""])
+PASS 목록 안의 한글: 변수  (0 ["{\"t\":\"L\",\"v\":[{\"t\":\"A\",\"v\":\"가나\"},{\"t\":\"W\",\"v\":\"다라\",\"code\":2}]}"])
+PASS 목록 안의 한글: SetAllStringItem, GetAllStringItem  (0 {"t":"L","v":[{"t":"A","v":"가나"},{"t":"W","v":"다라","code":2}]} 가나 다라)
+PASS 한글로 적은 원격 명령
+PASS   답
 == wrap
 PASS Initialize 전에 부르면 -10009와 까닭
 PASS 개수가 틀리거나 배열이 NULL이면 -10007
@@ -310,22 +352,24 @@ PASS 스레드 8개에서 한꺼번에 부르기  (0)
 PASS Stop, Close
 PASS 화면 스레드에서 쓰면 그 스레드로 옴, 받는 함수가 기다려도 다음 이벤트가 옴, 이벤트 안에서 지우기
 == life
-PASS 틀린 설정: -10013과 틀린 곳  (-10013 설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_88248\life_config\gem_config.json
+PASS 틀린 설정: -10013과 틀린 곳  (-10013 설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\life_config\gem_config.json
 설정 오류
  - 이벤트 번호 중복: 1
  - 변수 7 형식 오류: Q9)
-PASS   xgem 항목의 이름이 틀려도  (-10013 모르는 항목 askOnlin)
+PASS   xgem 항목의 이름이 틀려도  (-10013 설정을 읽을 수 없습니다: C:\GEM_Driver\bin\x86\xgem_test_68892\life_config\gem_config.json
+xgem: 모르는 항목 'askOnlin'. 이름을 잘못 적었는지 보세요)
 PASS 시작
 PASS 이벤트 안에서 Stop  (Start를 먼저 부르세요)
 PASS   다시 Start  (Start를 먼저 부르세요)
 PASS 이벤트 안에서 Close  (Initialize를 먼저 부르세요)
 PASS 12번 켜고 끄기
-PASS   핸들이 쌓이지 않음  (144 → 145)
+PASS   핸들이 쌓이지 않음  (150 → 150)
 PASS 시작
 PASS 이벤트 안에서 지우기
 PASS 시작
-PASS 답하지 않은 요청이 있어도 바로 멈춤  (186 ms, 서버가 받은 것 오류 연결 끊김: 상대가 종료 요청)
+PASS 답하지 않은 요청이 있어도 바로 멈춤  (157 ms, 서버가 받은 것 오류 연결 끊김: 상대가 종료 요청)
 PASS   멈춘 뒤에 답하면 거절
+PASS 다른 스레드가 Start하는 중에 Close해도 다시 켜짐
 PASS 두 대를 함께
 PASS   서로 섞이지 않음
 PASS   하나를 꺼도 다른 것은 그대로
@@ -333,9 +377,9 @@ PASS   같은 포트로 또 켜면 -10034  (이미 실행 중입니다. 같은 �
 PASS 시작
 PASS 처리가 늦어도 이벤트는 빠짐없이 차례대로
 == random
-     random_a: 함수 13529번(성공 5964), 서버 요청 854번, 이벤트 94가지, 가장 오래 걸린 함수 31ms
-     random_b: 함수 14649번(성공 6252), 서버 요청 271번, 이벤트 101가지, 가장 오래 걸린 함수 216ms
+     random_a: 함수 9336번(성공 4062), 서버 요청 722번, 이벤트 96가지, 가장 오래 걸린 함수 188ms
 PASS 기본 GEM300 설정에 무작위 함수와 서버 요청
+     random_b: 함수 9599번(성공 4040), 서버 요청 254번, 이벤트 98가지, 가장 오래 걸린 함수 30ms
 PASS 보관 칸이 있고 모두 물어보는 설정에 무작위 함수와 서버 요청
 == client
 PASS 예제 xgem_sample_cs.exe
@@ -343,5 +387,5 @@ PASS 예제 xgem_sample_vb.exe
 PASS 예제 xgem_sample_mfc.exe
 PASS 예제 xgem_sample_mfc_mbcs.exe
 PASS 모의 서버(GemHost.exe)로 예제에 명령 주기
-통과 310, 실패 0
+통과 350, 실패 0
 exit 0

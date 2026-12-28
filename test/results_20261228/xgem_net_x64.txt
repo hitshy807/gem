@@ -17,7 +17,7 @@ PASS 직접 만드는 메시지: 모든 형식을 받아서 그대로 돌려보�
 PASS   다음 항목의 형식과 개수(U2, 2개)
 PASS 화면 메시지
 PASS 설정값 바꾸기
-PASS 값 하나 읽기  (57796)
+PASS 값 하나 읽기  (50446)
 PASS 스레드 6개에서 한꺼번에 부르기  (0)
 PASS Stop, Close
 PASS Dispose한 뒤에는 -10034와 까닭  (Dispose한 뒤에는 쓸 수 없습니다)
