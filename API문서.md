@@ -11,392 +11,407 @@
 
 ## 1. 읽는 법
 
-- `On`으로 시작하면 이벤트이고, 나머지는 함수입니다.
+함수와 이벤트마다 요청, 응답, 예시를 같은 순서로 적었습니다. `On`으로 시작하면 이벤트이고, 나머지는 함수입니다.
+
+| 함수 | 이벤트 |
+|---|---|
+| 요청 형식, 요청 파라미터, 요청 예시 | 이벤트 형식, 이벤트 파라미터 |
+| 응답 파라미터, 응답 상태 코드, 응답 예시 | 받는 예시, 답하는 함수 |
+
+**필수 여부**는 이렇게 적었습니다.
+
+| 적은 것 | 뜻 |
+|---|---|
+| 필수 | 값을 꼭 넣음 |
+| 선택 | 빈 글자나 0, 빈 배열로 둘 수 있음 |
+| 쓰지 않음 | 드라이버가 쓰지 않음. XGEM과 자리를 맞추려고 있는 인자라, 자리는 채워야 함 |
+
 - 함수는 모두 `long`을 돌려줍니다. 0이면 성공, 음수면 실패입니다. 실패한 까닭은 `LastError`(VC++은 `LastError()`)에 글로 나옵니다.
-- 인자의 형식은 C#으로 적었습니다. `ref`가 붙은 인자는 값을 돌려받습니다. VC++에서는 배열과 돌려받는 값이 포인터입니다(`long[]` → `long*`, `ref string` → `CString*`).
-- `loc`는 로드포트나 보관 칸의 이름(`LP1`), `msg`는 서버의 요청에 붙은 번호입니다. 답할 때 받은 `msg`를 그대로 넣습니다.
-- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`는 서버의 요청에 답하는 함수입니다.
+- 예시는 C#이고, `gem`은 `XGemNet`으로 만든 개체입니다. 예시의 번호(변수 1001, 이벤트 1000 등)는 기본 설정 파일 `config\gem_config.json`에 있는 것입니다.
+- `ref`가 붙은 인자는 값을 돌려받습니다. VC++에서는 배열과 돌려받는 값이 포인터입니다(`long[]` → `long*`, `ref string` → `CString*`).
+- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`, `STSRsp…`는 서버의 요청에 답하는 함수입니다. 이벤트로 받은 `msg`를 그대로 넣습니다.
 
 ## 2. 함수와 이벤트 목록
 
-<!-- 함수 목록: 만들기.py가 코드 브랜치의 xgem/api.txt로 채운다. 직접 고치지 않는다 -->
+<!-- 함수 목록: 만들기.py가 코드 브랜치의 xgem/api.txt와 API설명.txt로 채운다. 직접 고치지 않는다 -->
 
-함수 195개, 이벤트 120개입니다. Ctrl+F로 이름을 찾으세요.
+함수 195개, 이벤트 120개입니다. 이름을 누르면 인자의 뜻, 예시, 오류 번호가 나옵니다.
 
 ### 시작과 끝
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `Initialize(string config)` | 설정 파일을 읽는다 |
-| `Start()` | 드라이버를 켠다. 켜지면 OnXGemStateEvent로 4가 온다 |
-| `Stop()` | 통신을 끊고 드라이버를 끈다. 다시 Start 할 수 있다 |
-| `Close()` | 설정까지 내려놓는다 |
-| `GEMSetEstablish(long on)` | 서버와의 통신을 켜거나(1) 끈다(0) |
-| `GEMSetParam(string name, string value)` | 주소와 시간 설정을 바꾼다. 통신을 켜기 전에 부른다 |
-| `GEMGetParam(string name, ref string value)` | 주소와 시간 설정을 읽는다 |
-| `OnXGemStateEvent(long state)` | 드라이버 상태가 바뀜 |
-| `OnGEMCommStateChanged(long state)` | 통신 상태가 바뀜 |
-| `OnGEMErrorEvent(string function, long code)` | 함수가 0을 돌려준 뒤에 생긴 오류 |
+| [`Initialize`](API/01-시작과-끝.md#initialize) | 설정 파일을 읽습니다. 가장 먼저 부릅니다. |
+| [`Start`](API/01-시작과-끝.md#start) | 드라이버를 켭니다. 켜지면 `OnXGemStateEvent`로 4가 옵니다. |
+| [`Stop`](API/01-시작과-끝.md#stop) | 통신을 끊고 드라이버를 끕니다. 다시 `Start`를 부를 수 있습니다. |
+| [`Close`](API/01-시작과-끝.md#close) | 설정까지 내려놓습니다. 다시 쓰려면 `Initialize`부터 부릅니다. |
+| [`GEMSetEstablish`](API/01-시작과-끝.md#gemsetestablish) | 서버와의 통신을 켜거나 끕니다. |
+| [`GEMSetParam`](API/01-시작과-끝.md#gemsetparam) | 주소와 시간 설정을 바꿉니다. 통신을 켜기 전에 부릅니다. |
+| [`GEMGetParam`](API/01-시작과-끝.md#gemgetparam) | 주소와 시간 설정을 읽습니다. |
+| [`OnXGemStateEvent`](API/01-시작과-끝.md#onxgemstateevent) | 드라이버 상태가 바뀜 |
+| [`OnGEMCommStateChanged`](API/01-시작과-끝.md#ongemcommstatechanged) | 통신 상태가 바뀜 |
+| [`OnGEMErrorEvent`](API/01-시작과-끝.md#ongemerrorevent) | 서버에 묻는 함수가 0을 돌려준 뒤에 실패함. 서버가 답하지 않았거나 답이 틀렸을 때 |
 
 ### 제어 상태
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `GEMReqOffline()` | 장비 오프라인으로 바꾼다 |
-| `GEMReqLocal()` | 온라인 Local로 바꾼다 |
-| `GEMReqRemote()` | 온라인 Remote로 바꾼다 |
-| `GEMReqHostOffline()` | 서버 오프라인으로 바꾼다 |
-| `GEMRspOffline(long msg, long ack)` | 서버의 오프라인 요청에 답한다. 0이면 받아들임 |
-| `GEMRspOnline(long msg, long ack)` | 서버의 온라인 요청에 답한다. 0이면 받아들임 |
-| `OnGEMControlStateChanged(long state)` | 제어 상태가 바뀜 |
-| `OnGEMReqOffline(long msg, long from, long to)` | 서버가 오프라인을 요청함. 설정에서 물어보기를 켰을 때만 |
-| `OnGEMReqOnline(long msg, long from, long to)` | 서버가 온라인을 요청함. 설정에서 물어보기를 켰을 때만 |
+| [`GEMReqOffline`](API/02-제어-상태.md#gemreqoffline) | 장비 오프라인으로 바꿉니다. |
+| [`GEMReqLocal`](API/02-제어-상태.md#gemreqlocal) | 온라인 Local로 바꿉니다. 보고는 하지만 서버의 원격 명령은 받지 않습니다. |
+| [`GEMReqRemote`](API/02-제어-상태.md#gemreqremote) | 온라인 Remote로 바꿉니다. 서버의 원격 명령을 받습니다. |
+| [`GEMReqHostOffline`](API/02-제어-상태.md#gemreqhostoffline) | 서버 오프라인으로 바꿉니다. 서버가 온라인을 요청할 때까지 기다립니다. |
+| [`GEMRspOffline`](API/02-제어-상태.md#gemrspoffline) | 서버의 오프라인 요청에 답합니다. 0이면 받아들임 |
+| [`GEMRspOnline`](API/02-제어-상태.md#gemrsponline) | 서버의 온라인 요청에 답합니다. 0이면 받아들임 |
+| [`OnGEMControlStateChanged`](API/02-제어-상태.md#ongemcontrolstatechanged) | 제어 상태가 바뀜 |
+| [`OnGEMReqOffline`](API/02-제어-상태.md#ongemreqoffline) | 서버가 오프라인을 요청함. 설정의 `xgem.askOffline`을 켰을 때만 옴 |
+| [`OnGEMReqOnline`](API/02-제어-상태.md#ongemreqonline) | 서버가 온라인을 요청함. 설정의 `xgem.askOnline`을 켰을 때만 옴 |
 
 ### 변수, 이벤트, 알람
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `GEMSetVariable(long count, long[] ids, string[] values)` | 변수 값을 넣는다 |
-| `GEMGetVariable(long count, ref long[] ids, ref string[] values)` | 변수 값을 읽는다 |
-| `GEMSetVarName(long count, string[] names, string[] values)` | 변수를 이름으로 찾아 값을 넣는다 |
-| `GEMGetVarName(long count, string[] names, string[] values)` | 변수를 이름으로 찾아 값을 읽는다 |
-| `GEMSetVariables(long obj, long id)` | 만들어 둔 목록을 변수에 넣는다 |
-| `GEMSetVariableEx(long obj, long id)` | GEMSetVariables와 같다 |
-| `GEMGetVariables(ref long obj, long id)` | 변수의 목록을 읽을 수 있게 연다 |
-| `GEMSetEvent(long id)` | 이벤트를 보고한다 |
-| `GEMSetAlarm(long id, long state)` | 알람을 켜거나(1) 끈다(0) |
-| `GEMSetEventEnable(long count, long[] ids, long on)` | 이벤트를 보고할지 정한다 |
-| `GEMGetEventEnable(long count, long[] ids, ref long[] on)` | 이벤트를 보고하는지 읽는다 |
-| `GEMSetAlarmEnable(long count, long[] ids, long on)` | 알람을 보고할지 정한다 |
-| `GEMGetAlarmEnable(long count, long[] ids, ref long[] on)` | 알람을 보고하는지 읽는다 |
-| `GEMGetAlarmInfo(long count, long[] ids, ref long[] codes, ref string[] texts)` | 알람의 종류와 설명을 읽는다 |
-| `GEMGetSVInfo(long count, long[] ids, ref string[] mins, ref string[] maxs)` | 변수의 최솟값과 최댓값을 읽는다 |
-| `GEMSetSpecificMessage(long obj, string name)` | **지원하지 않음.** 형식이 공개되어 있지 않다 |
-| `GEMGetSpecificMessage(long obj, string name)` | **지원하지 않음.** 형식이 공개되어 있지 않다 |
-| `GEMReqStartPolling(string name, long interval)` | **지원하지 않음.** 공유 메모리에서 값을 읽어 가는 기능은 없다 |
-| `GEMReqStopPolling(string name)` | **지원하지 않음.** 공유 메모리에서 값을 읽어 가는 기능은 없다 |
-| `OnGEMSpoolStateChanged(long state, long load, long unload, string fullTime, long maxTransmit, long count, long total, long failed)` | 통신이 끊긴 동안 쌓아 둔 보고의 상태가 바뀜 |
-| `OnGEMNotifyPerformanceWarning(long level)` | **지원하지 않음.** 이 이벤트는 오지 않는다 |
+| [`GEMSetVariable`](API/03-변수-이벤트-알람.md#gemsetvariable) | 변수 값을 넣습니다. 여러 개를 한 번에 넣을 수 있습니다. |
+| [`GEMGetVariable`](API/03-변수-이벤트-알람.md#gemgetvariable) | 변수 값을 읽습니다. |
+| [`GEMSetVarName`](API/03-변수-이벤트-알람.md#gemsetvarname) | 변수를 이름으로 찾아 값을 넣습니다. |
+| [`GEMGetVarName`](API/03-변수-이벤트-알람.md#gemgetvarname) | 변수를 이름으로 찾아 값을 읽습니다. |
+| [`GEMSetVariables`](API/03-변수-이벤트-알람.md#gemsetvariables) | 만들어 둔 목록을 변수에 넣습니다. 목록 형식(L)의 변수에 씁니다. |
+| [`GEMSetVariableEx`](API/03-변수-이벤트-알람.md#gemsetvariableex) | GEMSetVariables와 같습니다. |
+| [`GEMGetVariables`](API/03-변수-이벤트-알람.md#gemgetvariables) | 변수의 목록을 읽을 수 있게 엽니다. |
+| [`GEMSetEvent`](API/03-변수-이벤트-알람.md#gemsetevent) | 이벤트를 서버에 보고합니다. |
+| [`GEMSetAlarm`](API/03-변수-이벤트-알람.md#gemsetalarm) | 알람을 켜거나 끕니다. |
+| [`GEMSetEventEnable`](API/03-변수-이벤트-알람.md#gemseteventenable) | 이벤트를 보고할지 정합니다. |
+| [`GEMGetEventEnable`](API/03-변수-이벤트-알람.md#gemgeteventenable) | 이벤트를 보고하는지 읽습니다. |
+| [`GEMSetAlarmEnable`](API/03-변수-이벤트-알람.md#gemsetalarmenable) | 알람을 보고할지 정합니다. |
+| [`GEMGetAlarmEnable`](API/03-변수-이벤트-알람.md#gemgetalarmenable) | 알람을 보고하는지 읽습니다. |
+| [`GEMGetAlarmInfo`](API/03-변수-이벤트-알람.md#gemgetalarminfo) | 알람의 종류와 설명을 읽습니다. |
+| [`GEMGetSVInfo`](API/03-변수-이벤트-알람.md#gemgetsvinfo) | 변수의 최솟값과 최댓값을 읽습니다. |
+| [`GEMSetSpecificMessage`](API/03-변수-이벤트-알람.md#gemsetspecificmessage) | 지원하지 않습니다. 형식이 공개되어 있지 않습니다 |
+| [`GEMGetSpecificMessage`](API/03-변수-이벤트-알람.md#gemgetspecificmessage) | 지원하지 않습니다. 형식이 공개되어 있지 않습니다 |
+| [`GEMReqStartPolling`](API/03-변수-이벤트-알람.md#gemreqstartpolling) | 지원하지 않습니다. 공유 메모리에서 값을 읽어 가는 기능은 없습니다 |
+| [`GEMReqStopPolling`](API/03-변수-이벤트-알람.md#gemreqstoppolling) | 지원하지 않습니다. 공유 메모리에서 값을 읽어 가는 기능은 없습니다 |
+| [`OnGEMSpoolStateChanged`](API/03-변수-이벤트-알람.md#ongemspoolstatechanged) | 통신이 끊긴 동안 쌓아 둔 보고의 상태가 바뀜 |
+| [`OnGEMNotifyPerformanceWarning`](API/03-변수-이벤트-알람.md#ongemnotifyperformancewarning) | 지원하지 않습니다. 이 이벤트는 오지 않습니다 |
 
 ### 설정값(EC)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `GEMRspChangeECV(long msg, long result)` | 서버가 설정값을 바꾸려는 요청에 답한다. 0이면 받아들임 |
-| `GEMSetECVChanged(long count, long[] ids, string[] values)` | 장비 화면에서 설정값을 바꿨다고 알린다 |
-| `GEMGetECVInfo(long count, long[] ids, ref string[] names, ref string[] defaults, ref string[] mins, ref string[] maxs, ref string[] units)` | 설정값의 이름, 기본값, 범위, 단위를 읽는다 |
-| `GEMReqAllECInfo()` | 설정값 전체를 달라고 한다. OnGEMRspAllECInfo로 온다 |
-| `OnGEMReqChangeECV(long msg, long count, long[] ids, string[] values)` | 서버가 설정값을 바꾸려 함 |
-| `OnGEMECVChanged(long count, long[] ids, string[] values)` | 설정값이 바뀜 |
-| `OnGEMRspAllECInfo(long count, long[] ids, string[] names, string[] values, string[] defaults, string[] mins, string[] maxs, string[] units)` | 설정값 전체 |
+| [`GEMRspChangeECV`](API/04-설정값.md#gemrspchangeecv) | 서버가 설정값을 바꾸려는 요청에 답합니다. |
+| [`GEMSetECVChanged`](API/04-설정값.md#gemsetecvchanged) | 장비 화면에서 설정값을 바꿨다고 알립니다. |
+| [`GEMGetECVInfo`](API/04-설정값.md#gemgetecvinfo) | 설정값의 이름, 기본값, 범위, 단위를 읽습니다. |
+| [`GEMReqAllECInfo`](API/04-설정값.md#gemreqallecinfo) | 설정값 전체를 달라고 합니다. 답은 `OnGEMRspAllECInfo`로 옵니다. |
+| [`OnGEMReqChangeECV`](API/04-설정값.md#ongemreqchangeecv) | 서버가 설정값을 바꾸려 함 |
+| [`OnGEMECVChanged`](API/04-설정값.md#ongemecvchanged) | 서버가 설정값을 바꿨음. `GEMRspChangeECV`로 받아들인 뒤에 옴 |
+| [`OnGEMRspAllECInfo`](API/04-설정값.md#ongemrspallecinfo) | `GEMReqAllECInfo`의 답. 설정값 전체가 옴 |
 
 ### 원격 명령, 화면 메시지, 시각
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `GEMRspRemoteCommand(long msg, string command, long code, long count, string[] names, long[] codes)` | 원격 명령에 답한다 |
-| `GEMSetTerminalMessage(long terminal, string text)` | 서버에 화면 메시지를 보낸다 |
-| `GEMReqGetDateTime()` | 서버에 시각을 물어본다. OnGEMRspGetDateTime으로 온다 |
-| `GEMRspGetDateTime(long msg, string time)` | 서버가 물어본 시각에 답한다 |
-| `GEMRspDateTime(long msg, long result)` | 서버가 시각을 맞추라는 요청에 답한다. 0이면 받아들임 |
-| `GEMReqLoopback(long count, long[] values)` | 연결 확인용 메시지를 보낸다 |
-| `OnGEMReqRemoteCommand(long msg, string command, long count, string[] names, string[] values)` | 서버의 원격 명령 |
-| `OnGEMTerminalMessage(long terminal, string text)` | 서버가 보낸 화면 메시지 |
-| `OnGEMTerminalMultiMessage(long terminal, long count, string[] texts)` | 서버가 보낸 여러 줄의 화면 메시지 |
-| `OnGEMReqGetDateTime(long msg)` | 서버가 장비 시각을 물어봄 |
-| `OnGEMRspGetDateTime(string time)` | 서버가 알려 준 시각 |
-| `OnGEMReqDateTime(long msg, string time)` | 서버가 시각을 맞추라고 함 |
-| `OnGEMRspLoopback(long count, long[] values)` | 연결 확인용 메시지의 답 |
+| [`GEMRspRemoteCommand`](API/05-원격-명령-화면-메시지-시각.md#gemrspremotecommand) | 원격 명령에 답합니다. |
+| [`GEMSetTerminalMessage`](API/05-원격-명령-화면-메시지-시각.md#gemsetterminalmessage) | 서버에 화면 메시지를 보냅니다. |
+| [`GEMReqGetDateTime`](API/05-원격-명령-화면-메시지-시각.md#gemreqgetdatetime) | 서버에 시각을 물어봅니다. 답은 `OnGEMRspGetDateTime`으로 옵니다. |
+| [`GEMRspGetDateTime`](API/05-원격-명령-화면-메시지-시각.md#gemrspgetdatetime) | 서버가 물어본 장비 시각에 답합니다. |
+| [`GEMRspDateTime`](API/05-원격-명령-화면-메시지-시각.md#gemrspdatetime) | 서버가 시각을 맞추라는 요청에 답합니다. |
+| [`GEMReqLoopback`](API/05-원격-명령-화면-메시지-시각.md#gemreqloopback) | 연결 확인용 메시지(S2F25)를 보냅니다. 서버가 같은 값을 돌려주면 정상입니다. |
+| [`OnGEMReqRemoteCommand`](API/05-원격-명령-화면-메시지-시각.md#ongemreqremotecommand) | 서버가 원격 명령을 보냄 |
+| [`OnGEMTerminalMessage`](API/05-원격-명령-화면-메시지-시각.md#ongemterminalmessage) | 서버가 화면 메시지 한 줄을 보냄. 답하지 않아도 됨 |
+| [`OnGEMTerminalMultiMessage`](API/05-원격-명령-화면-메시지-시각.md#ongemterminalmultimessage) | 서버가 화면 메시지 여러 줄을 보냄. 답하지 않아도 됨 |
+| [`OnGEMReqGetDateTime`](API/05-원격-명령-화면-메시지-시각.md#ongemreqgetdatetime) | 서버가 장비 시각을 물어봄 |
+| [`OnGEMRspGetDateTime`](API/05-원격-명령-화면-메시지-시각.md#ongemrspgetdatetime) | `GEMReqGetDateTime`의 답. 서버의 시각이 옴 |
+| [`OnGEMReqDateTime`](API/05-원격-명령-화면-메시지-시각.md#ongemreqdatetime) | 서버가 시각을 맞추라고 함 |
+| [`OnGEMRspLoopback`](API/05-원격-명령-화면-메시지-시각.md#ongemrsploopback) | 연결 확인용 메시지의 답 |
 
 ### 레시피
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `GEMSetPPChanged(long mode, string recipe, long length, byte[] body)` | 장비에서 레시피를 만들거나(1) 고치거나(2) 지웠다고(3) 알린다 |
-| `GEMSetPPFmtChanged(long mode, string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] parameters)` | 위와 같다. 항목형 레시피 |
-| `GEMReqPPLoadInquire(string recipe, long length)` | 레시피를 올려도 되는지 서버에 물어본다 |
-| `GEMRspPPLoadInquire(long msg, string recipe, long result)` | 서버가 레시피를 내려도 되는지 물어본 것에 답한다 |
-| `GEMReqPPSend(string recipe, long length, byte[] body)` | 레시피를 서버로 보낸다 |
-| `GEMRspPPSend(long msg, string recipe, long result)` | 서버가 보낸 레시피를 받았는지 답한다 |
-| `GEMReqPP(string recipe)` | 서버에 레시피를 달라고 한다 |
-| `GEMRspPP(long msg, string recipe, long length, byte[] body)` | 서버가 달라고 한 레시피를 준다 |
-| `GEMRspPPDelete(long msg, long count, string[] recipes, long result)` | 서버의 레시피 삭제 요청에 답한다 |
-| `GEMRspPPList(long msg, long count, string[] recipes)` | 서버가 물어본 레시피 목록을 준다 |
-| `GEMReqPPFmtSend(string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] parameters)` | 항목형 레시피를 서버로 보낸다 |
-| `GEMReqPPFmtSend2(string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] names, string[] values)` | 항목마다 이름과 값이 있는 레시피를 서버로 보낸다 |
-| `GEMRspPPFmtSend(long msg, string recipe, long result)` | 서버가 보낸 항목형 레시피를 받았는지 답한다 |
-| `GEMReqPPFmt(string recipe)` | 서버에 항목형 레시피를 달라고 한다 |
-| `GEMRspPPFmt(long msg, string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] parameters)` | 서버가 달라고 한 항목형 레시피를 준다 |
-| `GEMRspPPFmt2(long msg, string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] names, string[] values)` | 위와 같다. 항목마다 이름과 값이 있는 레시피 |
-| `GEMReqPPFmtVerification(string recipe, long count, long[] codes, string[] lines, string[] texts)` | 받은 레시피를 검사한 결과를 서버에 알린다 |
-| `GEMReqPPSendEx(string recipe, string path)` | 레시피 파일을 서버로 보낸다 |
-| `GEMRspPPSendEx(long msg, string recipe, string path, long result)` | 서버가 보낸 레시피 파일을 받았는지 답한다 |
-| `GEMReqPPEx(string recipe, string path)` | 서버에 레시피를 파일로 달라고 한다 |
-| `GEMRspPPEx(long msg, string recipe, string path)` | 서버가 달라고 한 레시피를 파일로 준다 |
-| `OnGEMReqPPLoadInquire(long msg, string recipe, long length)` | 서버가 레시피를 내려도 되는지 물어봄 |
-| `OnGEMRspPPLoadInquire(string recipe, long result)` | GEMReqPPLoadInquire의 답 |
-| `OnGEMReqPPSend(long msg, string recipe, long length, byte[] body)` | 서버가 레시피를 보냄 |
-| `OnGEMRspPPSend(string recipe, long result)` | GEMReqPPSend의 답 |
-| `OnGEMReqPP(long msg, string recipe)` | 서버가 레시피를 달라고 함 |
-| `OnGEMRspPP(string recipe, long length, byte[] body)` | GEMReqPP의 답 |
-| `OnGEMReqPPDelete(long msg, long count, string[] recipes)` | 서버가 레시피를 지우라고 함 |
-| `OnGEMReqPPList(long msg)` | 서버가 레시피 목록을 달라고 함 |
-| `OnGEMReqPPFmtSend(long msg, string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] parameters)` | 서버가 항목형 레시피를 보냄 |
-| `OnGEMReqPPFmtSend2(long msg, string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] names, string[] values)` | 위와 같다. 항목마다 이름과 값이 있는 레시피 |
-| `OnGEMRspPPFmtSend(string recipe, long result)` | GEMReqPPFmtSend의 답 |
-| `OnGEMReqPPFmt(long msg, string recipe)` | 서버가 항목형 레시피를 달라고 함 |
-| `OnGEMRspPPFmt(string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] parameters)` | GEMReqPPFmt의 답 |
-| `OnGEMRspPPFmt2(string recipe, string model, string revision, long count, string[] codes, long[] paramCounts, string[] names, string[] values)` | 위와 같다. 항목마다 이름과 값이 있는 레시피 |
-| `OnGEMRspPPFmtVerification(string recipe, long result)` | GEMReqPPFmtVerification의 답 |
-| `OnGEMReqPPSendEx(long msg, string recipe, string path)` | 서버가 레시피를 보냄. 내용은 파일로 온다 |
-| `OnGEMRspPPSendEx(string recipe, string path, long result)` | GEMReqPPSendEx의 답 |
-| `OnGEMReqPPEx(long msg, string recipe, string path)` | 서버가 레시피를 달라고 함. 내용은 파일로 준다 |
-| `OnGEMRspPPEx(string recipe, string path)` | GEMReqPPEx의 답. 내용은 파일로 온다 |
+| [`GEMSetPPChanged`](API/06-레시피.md#gemsetppchanged) | 장비에서 레시피를 만들거나 고치거나 지웠다고 알립니다. |
+| [`GEMSetPPFmtChanged`](API/06-레시피.md#gemsetppfmtchanged) | 장비에서 항목형 레시피를 만들거나 고치거나 지웠다고 알립니다. |
+| [`GEMReqPPLoadInquire`](API/06-레시피.md#gemreqpploadinquire) | 레시피를 올려도 되는지 서버에 물어봅니다. |
+| [`GEMRspPPLoadInquire`](API/06-레시피.md#gemrsppploadinquire) | 서버가 레시피를 내려도 되는지 물어본 것에 답합니다. |
+| [`GEMReqPPSend`](API/06-레시피.md#gemreqppsend) | 레시피를 서버로 보냅니다. |
+| [`GEMRspPPSend`](API/06-레시피.md#gemrspppsend) | 서버가 보낸 레시피를 받았는지 답합니다. |
+| [`GEMReqPP`](API/06-레시피.md#gemreqpp) | 서버에 레시피를 달라고 합니다. 답은 `OnGEMRspPP`로 옵니다. |
+| [`GEMRspPP`](API/06-레시피.md#gemrsppp) | 서버가 달라고 한 레시피를 줍니다. |
+| [`GEMRspPPDelete`](API/06-레시피.md#gemrspppdelete) | 서버의 레시피 삭제 요청에 답합니다. |
+| [`GEMRspPPList`](API/06-레시피.md#gemrsppplist) | 서버가 물어본 레시피 목록을 줍니다. |
+| [`GEMReqPPFmtSend`](API/06-레시피.md#gemreqppfmtsend) | 항목형 레시피를 서버로 보냅니다. |
+| [`GEMReqPPFmtSend2`](API/06-레시피.md#gemreqppfmtsend2) | 항목마다 이름과 값이 있는 레시피를 서버로 보냅니다. |
+| [`GEMRspPPFmtSend`](API/06-레시피.md#gemrspppfmtsend) | 서버가 보낸 항목형 레시피를 받았는지 답합니다. |
+| [`GEMReqPPFmt`](API/06-레시피.md#gemreqppfmt) | 서버에 항목형 레시피를 달라고 합니다. |
+| [`GEMRspPPFmt`](API/06-레시피.md#gemrspppfmt) | 서버가 달라고 한 항목형 레시피를 줍니다. |
+| [`GEMRspPPFmt2`](API/06-레시피.md#gemrspppfmt2) | 서버가 달라고 한 레시피를 줍니다. 항목마다 이름과 값이 있을 때 씁니다. |
+| [`GEMReqPPFmtVerification`](API/06-레시피.md#gemreqppfmtverification) | 받은 항목형 레시피를 검사한 결과를 서버에 알립니다. |
+| [`GEMReqPPSendEx`](API/06-레시피.md#gemreqppsendex) | 레시피 파일을 서버로 보냅니다. |
+| [`GEMRspPPSendEx`](API/06-레시피.md#gemrspppsendex) | 서버가 보낸 레시피 파일을 받았는지 답합니다. |
+| [`GEMReqPPEx`](API/06-레시피.md#gemreqppex) | 서버에 레시피를 파일로 달라고 합니다. |
+| [`GEMRspPPEx`](API/06-레시피.md#gemrspppex) | 서버가 달라고 한 레시피를 파일로 줍니다. |
+| [`OnGEMReqPPLoadInquire`](API/06-레시피.md#ongemreqpploadinquire) | 서버가 레시피를 내려도 되는지 물어봄 |
+| [`OnGEMRspPPLoadInquire`](API/06-레시피.md#ongemrsppploadinquire) | `GEMReqPPLoadInquire`의 답 |
+| [`OnGEMReqPPSend`](API/06-레시피.md#ongemreqppsend) | 서버가 레시피를 보냄. 설정의 `xgem.recipeFiles`를 켰으면 `OnGEMReqPPSendEx`가 옴 |
+| [`OnGEMRspPPSend`](API/06-레시피.md#ongemrspppsend) | `GEMReqPPSend`의 답 |
+| [`OnGEMReqPP`](API/06-레시피.md#ongemreqpp) | 서버가 레시피를 달라고 함. 설정의 `xgem.recipeFiles`를 켰으면 `OnGEMReqPPEx`가 옴 |
+| [`OnGEMRspPP`](API/06-레시피.md#ongemrsppp) | `GEMReqPP`의 답 |
+| [`OnGEMReqPPDelete`](API/06-레시피.md#ongemreqppdelete) | 서버가 레시피를 지우라고 함. 이름이 하나도 없으면 모두 지우라는 뜻 |
+| [`OnGEMReqPPList`](API/06-레시피.md#ongemreqpplist) | 서버가 레시피 목록을 달라고 함 |
+| [`OnGEMReqPPFmtSend`](API/06-레시피.md#ongemreqppfmtsend) | 서버가 항목형 레시피를 보냄 |
+| [`OnGEMReqPPFmtSend2`](API/06-레시피.md#ongemreqppfmtsend2) | 서버가 항목마다 이름과 값이 있는 레시피를 보냄. 설정의 `xgem.namedParameters`를 켰을 때 |
+| [`OnGEMRspPPFmtSend`](API/06-레시피.md#ongemrspppfmtsend) | `GEMReqPPFmtSend`, `GEMReqPPFmtSend2`의 답 |
+| [`OnGEMReqPPFmt`](API/06-레시피.md#ongemreqppfmt) | 서버가 항목형 레시피를 달라고 함. `GEMRspPPFmt`나 `GEMRspPPFmt2`로 답함 |
+| [`OnGEMRspPPFmt`](API/06-레시피.md#ongemrspppfmt) | `GEMReqPPFmt`의 답 |
+| [`OnGEMRspPPFmt2`](API/06-레시피.md#ongemrspppfmt2) | `GEMReqPPFmt`의 답. 설정의 `xgem.namedParameters`를 켰을 때 |
+| [`OnGEMRspPPFmtVerification`](API/06-레시피.md#ongemrspppfmtverification) | `GEMReqPPFmtVerification`의 답. 서버가 받았다는 뜻 |
+| [`OnGEMReqPPSendEx`](API/06-레시피.md#ongemreqppsendex) | 서버가 레시피를 보냄. 내용은 `xgem.recipeFolder`에 레시피 이름의 파일로 들어옴 |
+| [`OnGEMRspPPSendEx`](API/06-레시피.md#ongemrspppsendex) | `GEMReqPPSendEx`의 답 |
+| [`OnGEMReqPPEx`](API/06-레시피.md#ongemreqppex) | 서버가 레시피를 달라고 함. 파일로 줌 |
+| [`OnGEMRspPPEx`](API/06-레시피.md#ongemrspppex) | `GEMReqPPEx`의 답. 내용은 `xgem.recipeFolder`에 파일로 들어옴 |
 
 ### 메시지 직접 만들기
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `MakeObject(ref long obj)` | 빈 목록을 만든다 |
-| `SetListItem(long obj, long count)` | 목록을 넣는다. 이어서 넣는 count개가 그 안에 들어간다 |
-| `GetListItem(long obj, ref long count)` | 목록을 읽는다. 이어서 읽는 count개가 그 안에 든 것이다 |
-| `GetCurrentItemInfo(long obj, ref long type, ref long count)` | 다음에 읽을 항목의 형식 코드와 개수 |
-| `GetAllStringItem(long obj, ref string text)` | 전체를 글자 하나로 읽는다 |
-| `SetAllStringItem(long obj, string text)` | 글자 하나로 전체를 넣는다 |
-| `SendSECSMessage(long obj, long stream, long function, long sys)` | 만든 메시지를 보낸다 |
-| `OpenGEMObject(ref long query, string type, string name)` | 캐리어, 잡, 기판의 속성을 읽을 수 있게 연다 |
-| `GetAttrData(ref long obj, long query, string name)` | 연 것에서 속성 하나를 읽는다 |
-| `CloseGEMObject(long query)` | 연 것을 닫는다 |
-| `OnSECSMessageReceived(long obj, long stream, long function, long sys)` | 직접 처리하기로 한 메시지가 옴 |
-| `OnGEMSecondaryMsgReceived(long stream, long function, long sys, string first, string second, string third)` | **지원하지 않음.** 이 이벤트는 오지 않는다 |
+| [`MakeObject`](API/07-메시지-직접-만들기.md#makeobject) | 빈 메시지를 만듭니다. |
+| [`SetListItem`](API/07-메시지-직접-만들기.md#setlistitem) | 목록을 넣습니다. 이어서 넣는 `count`개가 그 안에 들어갑니다. |
+| [`GetListItem`](API/07-메시지-직접-만들기.md#getlistitem) | 목록을 읽습니다. 이어서 읽는 `count`개가 그 안에 든 것입니다. |
+| [`GetCurrentItemInfo`](API/07-메시지-직접-만들기.md#getcurrentiteminfo) | 다음에 읽을 항목의 형식과 개수를 봅니다. 읽은 것으로 치지 않습니다. |
+| [`GetAllStringItem`](API/07-메시지-직접-만들기.md#getallstringitem) | 메시지 전체를 글자 하나로 읽습니다. 모양은 JSON입니다. |
+| [`SetAllStringItem`](API/07-메시지-직접-만들기.md#setallstringitem) | 글자 하나로 메시지 전체를 넣습니다. 모양은 `GetAllStringItem`이 돌려주는 JSON입니다. |
+| [`SendSECSMessage`](API/07-메시지-직접-만들기.md#sendsecsmessage) | 만든 메시지를 보냅니다. |
+| [`OpenGEMObject`](API/07-메시지-직접-만들기.md#opengemobject) | 캐리어, 잡, 기판의 속성을 읽을 수 있게 엽니다. |
+| [`GetAttrData`](API/07-메시지-직접-만들기.md#getattrdata) | 연 것에서 속성 하나를 읽습니다. |
+| [`CloseGEMObject`](API/07-메시지-직접-만들기.md#closegemobject) | `OpenGEMObject`로 연 것을 닫습니다. |
+| [`OnSECSMessageReceived`](API/07-메시지-직접-만들기.md#onsecsmessagereceived) | 직접 처리하기로 한 메시지가 옴. 또는 `SendSECSMessage`로 물은 것의 답 |
+| [`OnGEMSecondaryMsgReceived`](API/07-메시지-직접-만들기.md#ongemsecondarymsgreceived) | 지원하지 않습니다. 이 이벤트는 오지 않습니다 |
+| [`SetStringItem` 등 26개](API/07-메시지-직접-만들기.md#값-넣고-읽기) | 메시지에 값 하나를 넣거나 읽습니다 |
 
 ### 가동 상태(E116)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `EPTSetModuleState(string module, long state, string task, long reason, string text)` | 단위 하나의 가동 상태를 알린다 |
-| `EPTSetEquipmentState(long state, long reason, string text)` | 장비 전체의 가동 상태를 알린다 |
+| [`EPTSetModuleState`](API/08-가동-상태.md#eptsetmodulestate) | 장비의 단위 하나가 쉬는지, 일하는지, 막혔는지 알립니다. |
+| [`EPTSetEquipmentState`](API/08-가동-상태.md#eptsetequipmentstate) | 장비 전체가 쉬는지, 일하는지, 막혔는지 알립니다. |
 
 ### 로드포트와 캐리어(E87)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `CMSSetLPInfo(string loc, long transfer, long access, long reserved, long associated, string carrier)` | 로드포트의 상태를 한 번에 정한다. 처음 켰을 때 |
-| `CMSSetCarrierLocationInfo(string loc, string carrier)` | 캐리어 자리에 무엇이 있는지 정한다. 처음 켰을 때 |
-| `CMSSetCarrierInfo(string carrier, string loc, long idState, long mapState, long access, string map, long count, string[] lots, string[] substrates, string usage)` | 캐리어 하나의 정보를 되살린다 |
-| `CMSDelCarrierInfo(string carrier)` | 캐리어 하나의 정보를 지운다 |
-| `CMSDelAllCarrierInfo()` | 캐리어 정보를 모두 지운다 |
-| `CMSGetAllCarrierInfo(ref long obj, ref long count)` | 캐리어 전체를 읽을 수 있게 연다 |
-| `CMSSetPresenceSensor(string loc, long state)` | 캐리어 감지 센서가 켜짐(1)·꺼짐(0) |
-| `CMSSetCarrierOnOff(string loc, long state)` | 캐리어가 놓임(1)·치워짐(0) |
-| `CMSSetPIOSignalState(string loc, long signal, long state)` | 자동 반송 신호가 바뀜 |
-| `CMSSetReadyToLoad(string loc)` | 캐리어를 놓을 수 있음 |
-| `CMSSetReadyToUnload(string loc)` | 캐리어를 가져갈 수 있음 |
-| `CMSSetCarrierMovement(string loc, string carrier)` | 캐리어를 이 자리로 옮겼음 |
-| `CMSSetCarrierAccessing(string loc, long state, string carrier)` | 캐리어를 쓰기 시작함(1), 다 씀(2), 도중에 멈춤(3) |
-| `CMSSetCarrierID(string loc, string carrier, long result)` | 캐리어 번호를 읽은 결과 |
-| `CMSSetSlotMap(string loc, string map, string carrier, long result)` | 슬롯을 읽은 결과 |
-| `CMSSetCarrierIDStatus(string carrier, long state)` | 번호 확인 상태를 직접 정한다 |
-| `CMSSetSlotMapStatus(string carrier, long state)` | 슬롯 확인 상태를 직접 정한다 |
-| `CMSSetSubstrateCount(string carrier, long count)` | 캐리어 안의 기판 수 |
-| `CMSSetUsage(string carrier, string usage)` | 캐리어의 쓰임새 |
-| `CMSSetCarrierOutStart(string loc, string carrier)` | 보관 칸에서 로드포트로 내보내기 시작함 |
-| `CMSSetBufferCapacityChanged(string part, string type, long capacity, long free, long unprocessed)` | 보관 칸의 남은 수. 드라이버가 스스로 세므로 값은 쓰지 않는다 |
-| `CMSSetMaterialArrived(string material)` | 자재가 도착했음 |
-| `CMSReqBind(string loc, string carrier, string map)` | 로드포트에 올 캐리어를 정해 둔다 |
-| `CMSReqCancelBind(string loc, string carrier)` | 위에서 정한 것을 없앤다 |
-| `CMSReqProceedCarrier(string loc, string carrier, string map, long count, string[] lots, string[] substrates, string usage)` | 작업자가 캐리어를 확인했음 |
-| `CMSReqCancelCarrier(string loc, string carrier)` | 작업자가 캐리어를 돌려보냄 |
-| `CMSReqCarrierIn(string loc, string carrier)` | 작업자가 캐리어를 보관 칸에 넣으라고 함 |
-| `CMSReqCarrierReCreate(string loc, string carrier)` | 같은 캐리어를 새로 온 것처럼 다시 처리한다 |
-| `CMSReqChangeServiceStatus(string loc, long state)` | 작업자가 로드포트를 쓰거나 쓰지 않기로 함 |
-| `CMSReqChangeAccess(long mode, string loc)` | 작업자가 반송 방식을 바꿈. 0 수동, 1 자동 |
-| `CMSRspCancelCarrier(long msg, string loc, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCancelCarrier에 답한다 |
-| `CMSRspCancelCarrierAtPort(long msg, string loc, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCancelCarrierAtPort에 답한다 |
-| `CMSRspCancelCarrierOut(long msg, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCancelCarrierOut에 답한다 |
-| `CMSRspCarrierIn(long msg, string loc, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCarrierIn에 답한다 |
-| `CMSRspCarrierOut(long msg, string loc, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCarrierOut에 답한다 |
-| `CMSRspCarrierRelease(long msg, string loc, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCarrierRelease에 답한다 |
-| `CMSRspChangeAccess(long msg, long mode, long result, long errors, string[] locs, long[] codes, string[] texts)` | OnCMSReqChangeAccess에 답한다 |
-| `CMSRspChangeServiceStatus(long msg, string loc, long state, long result, long errors, long[] codes, string[] texts)` | OnCMSReqChangeServiceStatus에 답한다 |
-| `CMSRspCarrierTagReadData(long msg, string loc, string carrier, string data, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCarrierTagReadData에 답한다 |
-| `CMSRspCarrierTagWriteData(long msg, string loc, string carrier, long result, long errors, long[] codes, string[] texts)` | OnCMSReqCarrierTagWriteData에 답한다 |
-| `GetCarrierID(long obj, long index, ref string carrier)` | index번째 캐리어의 번호 |
-| `GetCarrierLocID(long obj, long index, ref string loc)` | 있는 자리 |
-| `GetCarrierIDStatus(long obj, long index, ref long state)` | 번호 확인 상태 |
-| `GetCarrierSlotMapStatus(long obj, long index, ref long state)` | 슬롯 확인 상태 |
-| `GetCarrierAccessingStatus(long obj, long index, ref long state)` | 사용 상태 |
-| `GetCarrierContentsMapCount(long obj, long index, ref long count)` | 로트·기판 번호의 개수 |
-| `GetCarrierContentsMap(long obj, long index, long count, ref string[] lots, ref string[] substrates)` | 로트·기판 번호 |
-| `GetCarrierSlotMap(long obj, long index, ref string map)` | 슬롯 |
-| `GetCarrierUsage(long obj, long index, ref string usage)` | 쓰임새 |
-| `GetCarrierClose(long obj)` | 연 것을 닫는다 |
-| `OnCMSTransferStateChanged(string loc, long state)` | 로드포트의 반송 상태가 바뀜 |
-| `OnCMSAccessModeStateChanged(string loc, long state)` | 반송 방식이 바뀜 |
-| `OnCMSReservationStateChanged(string loc, long state)` | 예약 상태가 바뀜 |
-| `OnCMSAssociationStateChanged(string loc, long state)` | 로드포트와 캐리어의 짝이 바뀜 |
-| `OnCMSCarrierIDStatusChanged(string loc, long state, string carrier)` | 번호 확인 상태가 바뀜 |
-| `OnCMSSlotMapStatusChanged(string loc, long state, string carrier)` | 슬롯 확인 상태가 바뀜 |
-| `OnCMSCarrierAccessStatusChanged(string loc, long state, string carrier)` | 사용 상태가 바뀜 |
-| `OnCMSCarrierVerifySucceeded(long type, string loc, string carrier, string map, long count, string[] lots, string[] substrates, string usage)` | 서버가 확인함. type 0 번호, 1 슬롯 |
-| `OnCMSCarrierVerifyFailed(long type, string loc, string carrier, long reason)` | 확인되지 않음 |
-| `OnCMSCarrierIDVerifyDisplay(string loc, string carrier, long type, long result)` | 온라인 Remote가 아닐 때 작업자가 번호를 확인해야 함 |
-| `OnCMSSlotMapVerifyDisplay(string loc, string carrier, long type, string map, string readMap, long result)` | 온라인 Remote가 아닐 때 작업자가 슬롯을 확인해야 함 |
-| `OnCMSCarrierDeleted(string carrier)` | 캐리어 정보가 지워짐 |
-| `OnCMSCarrierReCreated(string loc, string carrier)` | 캐리어를 다시 처리하게 됨 |
-| `OnCMSCarrierInStart(string loc, string carrier)` | 보관 칸으로 옮기기 시작할 때 |
-| `OnCMSSubstrateCountChanged(string carrier, long count)` | 기판 수가 바뀜 |
-| `OnCMSUsageChanged(string carrier, string usage)` | 쓰임새가 바뀜 |
-| `OnCMSCancelAllCarrierOut()` | 서버가 내보내기를 모두 취소함 |
-| `OnCMSServiceReceived(long service, string loc, string carrier, string map, long count, string[] lots, string[] substrates, string usage)` | 서버의 예약(1)·예고(8) 요청을 받아들였음 |
-| `OnCMSReqCancelCarrier(long msg, string loc, string carrier)` | 서버가 캐리어를 돌려보내라고 함 |
-| `OnCMSReqCancelCarrierAtPort(long msg, string loc)` | 서버가 로드포트의 캐리어를 돌려보내라고 함 |
-| `OnCMSReqCancelCarrierOut(long msg, string carrier)` | 서버가 내보내기를 취소함 |
-| `OnCMSReqCarrierIn(long msg, string loc, string carrier)` | 서버가 보관 칸에 넣으라고 함 |
-| `OnCMSReqCarrierOut(long msg, string loc, string carrier)` | 서버가 보관 칸에서 내보내라고 함 |
-| `OnCMSReqCarrierRelease(long msg, string loc, string carrier)` | 서버가 고정을 풀라고 함 |
-| `OnCMSReqChangeAccess(long msg, long mode, long count, string[] locs)` | 서버가 반송 방식을 바꾸라고 함 |
-| `OnCMSReqChangeServiceStatus(long msg, string loc, long state)` | 서버가 로드포트를 쓰거나 쓰지 말라고 함 |
-| `OnCMSReqCarrierTagReadData(long msg, string loc, string carrier, string segment, long length)` | 서버가 캐리어 꼬리표를 읽으라고 함 |
-| `OnCMSReqCarrierTagWriteData(long msg, string loc, string carrier, string segment, long length, string data)` | 서버가 캐리어 꼬리표에 쓰라고 함 |
-| `OnCMSRspBind(string loc, string carrier, long result)` | CMSReqBind의 결과 |
-| `OnCMSRspCancelBind(string loc, string carrier, long result)` | CMSReqCancelBind의 결과 |
-| `OnCMSRspProceedCarrier(string loc, string carrier, long count, string[] lots, string[] substrates, string usage, long result)` | CMSReqProceedCarrier의 결과 |
-| `OnCMSRspCancelCarrier(string loc, string carrier, long result)` | CMSReqCancelCarrier의 결과 |
-| `OnCMSRspCarrierIn(string loc, string carrier, long result)` | CMSReqCarrierIn의 결과 |
-| `OnCMSRspCarrierReCreate(string loc, string carrier, long result)` | CMSReqCarrierReCreate의 결과 |
-| `OnCMSRspChangeServiceStatus(string loc, long state, long result)` | CMSReqChangeServiceStatus의 결과 |
-| `OnCMSRspChangeAccess(long mode, string loc, long result)` | CMSReqChangeAccess의 결과 |
+| [`CMSSetLPInfo`](API/09-로드포트와-캐리어.md#cmssetlpinfo) | 로드포트의 상태를 한 번에 정합니다. 프로그램을 처음 켰을 때 씁니다. |
+| [`CMSSetCarrierLocationInfo`](API/09-로드포트와-캐리어.md#cmssetcarrierlocationinfo) | 캐리어 자리에 무엇이 있는지 정합니다. 프로그램을 처음 켰을 때 씁니다. |
+| [`CMSSetCarrierInfo`](API/09-로드포트와-캐리어.md#cmssetcarrierinfo) | 캐리어 하나의 정보를 되살립니다. 프로그램을 다시 켰는데 장비에 캐리어가 남아 있을 때 씁니다. |
+| [`CMSDelCarrierInfo`](API/09-로드포트와-캐리어.md#cmsdelcarrierinfo) | 캐리어 하나의 정보를 지웁니다. |
+| [`CMSDelAllCarrierInfo`](API/09-로드포트와-캐리어.md#cmsdelallcarrierinfo) | 캐리어 정보를 모두 지웁니다. |
+| [`CMSGetAllCarrierInfo`](API/09-로드포트와-캐리어.md#cmsgetallcarrierinfo) | 캐리어 전체를 읽을 수 있게 엽니다. |
+| [`CMSSetPresenceSensor`](API/09-로드포트와-캐리어.md#cmssetpresencesensor) | 캐리어 감지 센서가 켜지거나 꺼졌다고 알립니다. |
+| [`CMSSetCarrierOnOff`](API/09-로드포트와-캐리어.md#cmssetcarrieronoff) | 캐리어가 놓였거나 치워졌다고 알립니다. |
+| [`CMSSetPIOSignalState`](API/09-로드포트와-캐리어.md#cmssetpiosignalstate) | 자동 반송 신호(E84)가 바뀌었다고 알립니다. |
+| [`CMSSetReadyToLoad`](API/09-로드포트와-캐리어.md#cmssetreadytoload) | 로드포트에 캐리어를 놓을 수 있다고 알립니다. |
+| [`CMSSetReadyToUnload`](API/09-로드포트와-캐리어.md#cmssetreadytounload) | 로드포트의 캐리어를 가져갈 수 있다고 알립니다. |
+| [`CMSSetCarrierMovement`](API/09-로드포트와-캐리어.md#cmssetcarriermovement) | 캐리어를 다른 자리로 옮겼다고 알립니다. |
+| [`CMSSetCarrierAccessing`](API/09-로드포트와-캐리어.md#cmssetcarrieraccessing) | 캐리어를 쓰기 시작했거나 다 썼다고 알립니다. |
+| [`CMSSetCarrierID`](API/09-로드포트와-캐리어.md#cmssetcarrierid) | 캐리어 번호를 읽은 결과를 알립니다. |
+| [`CMSSetSlotMap`](API/09-로드포트와-캐리어.md#cmssetslotmap) | 캐리어의 슬롯을 읽은 결과를 알립니다. |
+| [`CMSSetCarrierIDStatus`](API/09-로드포트와-캐리어.md#cmssetcarrieridstatus) | 캐리어 번호의 확인 상태를 직접 정합니다. |
+| [`CMSSetSlotMapStatus`](API/09-로드포트와-캐리어.md#cmssetslotmapstatus) | 슬롯의 확인 상태를 직접 정합니다. |
+| [`CMSSetSubstrateCount`](API/09-로드포트와-캐리어.md#cmssetsubstratecount) | 캐리어 안의 기판 수를 알립니다. |
+| [`CMSSetUsage`](API/09-로드포트와-캐리어.md#cmssetusage) | 캐리어의 쓰임새를 알립니다. |
+| [`CMSSetCarrierOutStart`](API/09-로드포트와-캐리어.md#cmssetcarrieroutstart) | 캐리어를 보관 칸에서 로드포트로 내보내기 시작했다고 알립니다. |
+| [`CMSSetBufferCapacityChanged`](API/09-로드포트와-캐리어.md#cmssetbuffercapacitychanged) | 보관 칸의 남은 수를 알립니다. 드라이버가 스스로 세므로 부르지 않아도 됩니다. |
+| [`CMSSetMaterialArrived`](API/09-로드포트와-캐리어.md#cmssetmaterialarrived) | 자재가 도착했다고 알립니다. |
+| [`CMSReqBind`](API/09-로드포트와-캐리어.md#cmsreqbind) | 로드포트에 올 캐리어를 미리 정해 둡니다. |
+| [`CMSReqCancelBind`](API/09-로드포트와-캐리어.md#cmsreqcancelbind) | `CMSReqBind`로 정한 것을 없앱니다. |
+| [`CMSReqProceedCarrier`](API/09-로드포트와-캐리어.md#cmsreqproceedcarrier) | 작업자가 캐리어를 확인하고 진행하기로 했다고 알립니다. |
+| [`CMSReqCancelCarrier`](API/09-로드포트와-캐리어.md#cmsreqcancelcarrier) | 작업자가 캐리어를 돌려보내기로 했다고 알립니다. |
+| [`CMSReqCarrierIn`](API/09-로드포트와-캐리어.md#cmsreqcarrierin) | 작업자가 캐리어를 보관 칸에 넣으라고 했다고 알립니다. |
+| [`CMSReqCarrierReCreate`](API/09-로드포트와-캐리어.md#cmsreqcarrierrecreate) | 같은 캐리어를 새로 온 것처럼 다시 처리합니다. |
+| [`CMSReqChangeServiceStatus`](API/09-로드포트와-캐리어.md#cmsreqchangeservicestatus) | 작업자가 로드포트의 상태를 바꿨다고 알립니다. |
+| [`CMSReqChangeAccess`](API/09-로드포트와-캐리어.md#cmsreqchangeaccess) | 작업자가 반송 방식을 바꿨다고 알립니다. |
+| [`CMSRspCancelCarrier`](API/09-로드포트와-캐리어.md#cmsrspcancelcarrier) | OnCMSReqCancelCarrier에 답합니다 |
+| [`CMSRspCancelCarrierAtPort`](API/09-로드포트와-캐리어.md#cmsrspcancelcarrieratport) | OnCMSReqCancelCarrierAtPort에 답합니다 |
+| [`CMSRspCancelCarrierOut`](API/09-로드포트와-캐리어.md#cmsrspcancelcarrierout) | OnCMSReqCancelCarrierOut에 답합니다 |
+| [`CMSRspCarrierIn`](API/09-로드포트와-캐리어.md#cmsrspcarrierin) | OnCMSReqCarrierIn에 답합니다 |
+| [`CMSRspCarrierOut`](API/09-로드포트와-캐리어.md#cmsrspcarrierout) | OnCMSReqCarrierOut에 답합니다 |
+| [`CMSRspCarrierRelease`](API/09-로드포트와-캐리어.md#cmsrspcarrierrelease) | OnCMSReqCarrierRelease에 답합니다 |
+| [`CMSRspChangeAccess`](API/09-로드포트와-캐리어.md#cmsrspchangeaccess) | OnCMSReqChangeAccess에 답합니다 |
+| [`CMSRspChangeServiceStatus`](API/09-로드포트와-캐리어.md#cmsrspchangeservicestatus) | OnCMSReqChangeServiceStatus에 답합니다 |
+| [`CMSRspCarrierTagReadData`](API/09-로드포트와-캐리어.md#cmsrspcarriertagreaddata) | OnCMSReqCarrierTagReadData에 답합니다 |
+| [`CMSRspCarrierTagWriteData`](API/09-로드포트와-캐리어.md#cmsrspcarriertagwritedata) | OnCMSReqCarrierTagWriteData에 답합니다 |
+| [`GetCarrierID`](API/09-로드포트와-캐리어.md#getcarrierid) | `index`번째 캐리어의 번호를 읽습니다. |
+| [`GetCarrierLocID`](API/09-로드포트와-캐리어.md#getcarrierlocid) | `index`번째 캐리어가 있는 자리를 읽습니다. |
+| [`GetCarrierIDStatus`](API/09-로드포트와-캐리어.md#getcarrieridstatus) | `index`번째 캐리어의 번호 확인 상태를 읽습니다. |
+| [`GetCarrierSlotMapStatus`](API/09-로드포트와-캐리어.md#getcarrierslotmapstatus) | `index`번째 캐리어의 슬롯 확인 상태를 읽습니다. |
+| [`GetCarrierAccessingStatus`](API/09-로드포트와-캐리어.md#getcarrieraccessingstatus) | `index`번째 캐리어의 사용 상태를 읽습니다. |
+| [`GetCarrierContentsMapCount`](API/09-로드포트와-캐리어.md#getcarriercontentsmapcount) | `index`번째 캐리어에 적힌 로트·기판 번호의 개수를 읽습니다. |
+| [`GetCarrierContentsMap`](API/09-로드포트와-캐리어.md#getcarriercontentsmap) | `index`번째 캐리어의 로트·기판 번호를 읽습니다. |
+| [`GetCarrierSlotMap`](API/09-로드포트와-캐리어.md#getcarrierslotmap) | `index`번째 캐리어의 슬롯을 읽습니다. |
+| [`GetCarrierUsage`](API/09-로드포트와-캐리어.md#getcarrierusage) | `index`번째 캐리어의 쓰임새를 읽습니다. |
+| [`GetCarrierClose`](API/09-로드포트와-캐리어.md#getcarrierclose) | `CMSGetAllCarrierInfo`로 연 것을 닫습니다. |
+| [`OnCMSTransferStateChanged`](API/09-로드포트와-캐리어.md#oncmstransferstatechanged) | 로드포트의 반송 상태가 바뀜 |
+| [`OnCMSAccessModeStateChanged`](API/09-로드포트와-캐리어.md#oncmsaccessmodestatechanged) | 반송 방식이 바뀜 |
+| [`OnCMSReservationStateChanged`](API/09-로드포트와-캐리어.md#oncmsreservationstatechanged) | 예약 상태가 바뀜 |
+| [`OnCMSAssociationStateChanged`](API/09-로드포트와-캐리어.md#oncmsassociationstatechanged) | 로드포트와 캐리어의 짝이 바뀜 |
+| [`OnCMSCarrierIDStatusChanged`](API/09-로드포트와-캐리어.md#oncmscarrieridstatuschanged) | 번호 확인 상태가 바뀜 |
+| [`OnCMSSlotMapStatusChanged`](API/09-로드포트와-캐리어.md#oncmsslotmapstatuschanged) | 슬롯 확인 상태가 바뀜 |
+| [`OnCMSCarrierAccessStatusChanged`](API/09-로드포트와-캐리어.md#oncmscarrieraccessstatuschanged) | 캐리어의 사용 상태가 바뀜 |
+| [`OnCMSCarrierVerifySucceeded`](API/09-로드포트와-캐리어.md#oncmscarrierverifysucceeded) | 캐리어의 번호나 슬롯이 확인됨. 이어서 진행하면 됨 |
+| [`OnCMSCarrierVerifyFailed`](API/09-로드포트와-캐리어.md#oncmscarrierverifyfailed) | 캐리어의 번호나 슬롯이 확인되지 않음. 진행하지 않음 |
+| [`OnCMSCarrierIDVerifyDisplay`](API/09-로드포트와-캐리어.md#oncmscarrieridverifydisplay) | 온라인 Remote가 아닐 때 작업자가 번호를 확인해야 함 |
+| [`OnCMSSlotMapVerifyDisplay`](API/09-로드포트와-캐리어.md#oncmsslotmapverifydisplay) | 온라인 Remote가 아닐 때 작업자가 슬롯을 확인해야 함 |
+| [`OnCMSCarrierDeleted`](API/09-로드포트와-캐리어.md#oncmscarrierdeleted) | 캐리어 정보가 지워짐 |
+| [`OnCMSCarrierReCreated`](API/09-로드포트와-캐리어.md#oncmscarrierrecreated) | 캐리어를 다시 처리하게 됨 |
+| [`OnCMSCarrierInStart`](API/09-로드포트와-캐리어.md#oncmscarrierinstart) | 캐리어를 보관 칸으로 옮기기 시작할 차례가 됨. 다 옮기면 `CMSSetCarrierMovement`를 부름 |
+| [`OnCMSSubstrateCountChanged`](API/09-로드포트와-캐리어.md#oncmssubstratecountchanged) | 캐리어 안의 기판 수가 바뀜 |
+| [`OnCMSUsageChanged`](API/09-로드포트와-캐리어.md#oncmsusagechanged) | 캐리어의 쓰임새가 바뀜 |
+| [`OnCMSCancelAllCarrierOut`](API/09-로드포트와-캐리어.md#oncmscancelallcarrierout) | 서버가 내보내기를 모두 취소함 |
+| [`OnCMSServiceReceived`](API/09-로드포트와-캐리어.md#oncmsservicereceived) | 서버가 캐리어를 예약하거나 미리 알려 줌. 드라이버가 이미 받아들였으므로 답하지 않음 |
+| [`OnCMSReqCancelCarrier`](API/09-로드포트와-캐리어.md#oncmsreqcancelcarrier) | 서버가 캐리어를 돌려보내라고 함 |
+| [`OnCMSReqCancelCarrierAtPort`](API/09-로드포트와-캐리어.md#oncmsreqcancelcarrieratport) | 서버가 로드포트의 캐리어를 돌려보내라고 함 |
+| [`OnCMSReqCancelCarrierOut`](API/09-로드포트와-캐리어.md#oncmsreqcancelcarrierout) | 서버가 캐리어 내보내기를 취소함 |
+| [`OnCMSReqCarrierIn`](API/09-로드포트와-캐리어.md#oncmsreqcarrierin) | 서버가 캐리어를 보관 칸에 넣으라고 함 |
+| [`OnCMSReqCarrierOut`](API/09-로드포트와-캐리어.md#oncmsreqcarrierout) | 서버가 캐리어를 보관 칸에서 로드포트로 내보내라고 함 |
+| [`OnCMSReqCarrierRelease`](API/09-로드포트와-캐리어.md#oncmsreqcarrierrelease) | 서버가 캐리어의 고정을 풀라고 함 |
+| [`OnCMSReqChangeAccess`](API/09-로드포트와-캐리어.md#oncmsreqchangeaccess) | 서버가 반송 방식을 바꾸라고 함 |
+| [`OnCMSReqChangeServiceStatus`](API/09-로드포트와-캐리어.md#oncmsreqchangeservicestatus) | 서버가 로드포트를 쓰거나 쓰지 말라고 함 |
+| [`OnCMSReqCarrierTagReadData`](API/09-로드포트와-캐리어.md#oncmsreqcarriertagreaddata) | 서버가 캐리어 꼬리표를 읽으라고 함 |
+| [`OnCMSReqCarrierTagWriteData`](API/09-로드포트와-캐리어.md#oncmsreqcarriertagwritedata) | 서버가 캐리어 꼬리표에 쓰라고 함 |
+| [`OnCMSRspBind`](API/09-로드포트와-캐리어.md#oncmsrspbind) | CMSReqBind의 결과 |
+| [`OnCMSRspCancelBind`](API/09-로드포트와-캐리어.md#oncmsrspcancelbind) | CMSReqCancelBind의 결과 |
+| [`OnCMSRspProceedCarrier`](API/09-로드포트와-캐리어.md#oncmsrspproceedcarrier) | CMSReqProceedCarrier의 결과 |
+| [`OnCMSRspCancelCarrier`](API/09-로드포트와-캐리어.md#oncmsrspcancelcarrier) | CMSReqCancelCarrier의 결과 |
+| [`OnCMSRspCarrierIn`](API/09-로드포트와-캐리어.md#oncmsrspcarrierin) | CMSReqCarrierIn의 결과 |
+| [`OnCMSRspCarrierReCreate`](API/09-로드포트와-캐리어.md#oncmsrspcarrierrecreate) | CMSReqCarrierReCreate의 결과 |
+| [`OnCMSRspChangeServiceStatus`](API/09-로드포트와-캐리어.md#oncmsrspchangeservicestatus) | CMSReqChangeServiceStatus의 결과 |
+| [`OnCMSRspChangeAccess`](API/09-로드포트와-캐리어.md#oncmsrspchangeaccess) | CMSReqChangeAccess의 결과 |
 
 ### 프로세스 잡(E40)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `PJReqCreate(string job, long format, long autoStart, long order, long count, string[] materials, string[] slots, long method, string recipe, long paramCount, string[] names, string[] values)` | 장비에서 잡을 만든다 |
-| `PJReqCommand(long command, string job)` | 장비에서 잡에 명령한다 |
-| `PJReqGetJob(string job)` | 잡 하나를 달라고 한다. OnPJRspGetJob으로 온다 |
-| `PJReqGetAllJobID()` | 잡 번호 전체를 달라고 한다. OnPJRspGetAllJobID로 온다 |
-| `PJSettingUpStart(string job)` | 준비를 시작했음 |
-| `PJSettingUpCompt(string job)` | 준비가 끝났음 |
-| `PJSetState(string job, long state)` | 잡의 상태를 알린다 |
-| `PJSetJobInfo(string job, long format, long autoStart, long order, long count, string[] materials, string[] slots, long method, string recipe, long paramCount, string[] names, string[] values)` | 잡 하나를 되살린다 |
-| `PJDelJobInfo(string job)` | 잡 하나를 지운다 |
-| `PJDelAllJobInfo()` | 잡을 모두 지운다 |
-| `PJGetAllJobInfo(ref long obj, ref long count)` | 잡 전체를 읽을 수 있게 연다 |
-| `PJRspVerify(long msg, long count, string[] jobs, long result, long errors, long[] codes, string[] texts)` | OnPJReqVerify에 답한다. 0이면 받아들임 |
-| `PJRspCommand(long msg, long command, string job, long result, long errors, long[] codes, string[] texts)` | OnPJReqCommand에 답한다. 1이면 받아들임 |
-| `PJRspSetRcpVariable(long msg, string job, long result, long errors, long[] codes, string[] texts)` | OnPJReqSetRecipeVariable에 답한다. 1이면 받아들임 |
-| `PJRspSetStartMethod(long msg, long count, string[] jobs, long result, long errors, long[] codes, string[] texts)` | OnPJReqSetStartMethod에 답한다. 1이면 받아들임 |
-| `PJRspSetMtrlOrder(long msg, long result)` | OnPJReqSetMtrlOrder에 답한다. 1이면 받아들임 |
-| `GetPRJobID(long obj, long index, ref string job)` | index번째 잡의 번호 |
-| `GetPRJobState(long obj, long index, ref long state)` | 상태 |
-| `GetPRJobAutoStart(long obj, long index, ref long autoStart)` | 자동 시작인지 |
-| `GetPRJobMtrlOrder(long obj, long index, ref long order)` | 처리 순서 |
-| `GetPRJobMtrlFormat(long obj, long index, ref long format)` | 자재 형식 |
-| `GetPRJobCarrierCount(long obj, long index, ref long count)` | 자재 수 |
-| `GetPRJobCarrier(long obj, long index, long count, ref string[] carriers, ref string[] slots)` | 자재와 슬롯 |
-| `GetPRJobRcpID(long obj, long index, ref string recipe)` | 레시피 |
-| `GetPRJobRcpParamCount(long obj, long index, ref long count)` | 레시피 변수의 수 |
-| `GetPRJobRcpParam(long obj, long index, long count, ref string[] names, ref string[] values)` | 레시피 변수 |
-| `GetPRJobClose(long obj)` | 연 것을 닫는다 |
-| `OnPJReqVerify(long msg, long count, string[] jobs, long[] formats, long[] autos, long[] orders, long[] materialCounts, string[] materials, string[] slots, long[] methods, string[] recipes, long[] paramCounts, string[] names, string[] values)` | 서버가 잡을 만들려고 함 |
-| `OnPJCreated(string job, long format, long autoStart, long order, long count, string[] materials, string[] slots, long method, string recipe, long paramCount, string[] names, string[] values)` | 잡이 만들어짐 |
-| `OnPJStateChanged(string job, long state)` | 잡의 상태가 바뀜 |
-| `OnPJSettingUpStart(string job)` | 준비를 시작할 차례가 됨 |
-| `OnPJManualStartDisplay(string job)` | 온라인 Remote가 아닐 때 작업자가 시작해야 함 |
-| `OnPJDeleted(string job)` | 잡이 지워짐 |
-| `OnPJReqCommand(long msg, string job, long command)` | 서버의 명령, 또는 시작할 차례가 됨 |
-| `OnPJReqSetRecipeVariable(long msg, string job, long paramCount, string[] names, string[] values)` | 서버가 레시피 변수를 바꾸려고 함 |
-| `OnPJReqSetStartMethod(long msg, long count, string[] jobs, long autoStart)` | 서버가 자동 시작인지를 바꾸려고 함 |
-| `OnPJReqSetMtrlOrder(long msg, long order)` | 서버가 처리 순서를 바꾸려고 함 |
-| `OnPJRspCreate(string job, long result)` | PJReqCreate의 결과 |
-| `OnPJRspCommand(string job, long command, long result)` | PJReqCommand의 결과 |
-| `OnPJRspGetJob(string job, long format, long autoStart, long order, long count, string[] materials, string[] slots, long method, string recipe, long paramCount, string[] names, string[] values)` | PJReqGetJob의 답 |
-| `OnPJRspGetAllJobID(long count, string[] jobs)` | PJReqGetAllJobID의 답 |
+| [`PJReqCreate`](API/10-프로세스-잡.md#pjreqcreate) | 장비에서 프로세스 잡을 만듭니다. 서버 없이 장비만으로 작업할 때 씁니다. |
+| [`PJReqCommand`](API/10-프로세스-잡.md#pjreqcommand) | 장비에서 프로세스 잡에 명령합니다. |
+| [`PJReqGetJob`](API/10-프로세스-잡.md#pjreqgetjob) | 프로세스 잡 하나를 달라고 합니다. 답은 `OnPJRspGetJob`으로 옵니다. |
+| [`PJReqGetAllJobID`](API/10-프로세스-잡.md#pjreqgetalljobid) | 프로세스 잡 번호 전체를 달라고 합니다. 답은 `OnPJRspGetAllJobID`로 옵니다. |
+| [`PJSettingUpStart`](API/10-프로세스-잡.md#pjsettingupstart) | 잡의 준비를 시작했다고 알립니다. `OnPJSettingUpStart`가 온 뒤에 부릅니다. |
+| [`PJSettingUpCompt`](API/10-프로세스-잡.md#pjsettingupcompt) | 잡의 준비가 끝났다고 알립니다. 시작할 차례가 되면 `OnPJReqCommand`로 1이 옵니다. |
+| [`PJSetState`](API/10-프로세스-잡.md#pjsetstate) | 잡이 실제로 어떤 상태가 되었는지 알립니다. |
+| [`PJSetJobInfo`](API/10-프로세스-잡.md#pjsetjobinfo) | 프로세스 잡 하나를 되살립니다. 프로그램을 다시 켰는데 하던 잡이 남아 있을 때 씁니다. |
+| [`PJDelJobInfo`](API/10-프로세스-잡.md#pjdeljobinfo) | 프로세스 잡 하나를 지웁니다. |
+| [`PJDelAllJobInfo`](API/10-프로세스-잡.md#pjdelalljobinfo) | 프로세스 잡을 모두 지웁니다. |
+| [`PJGetAllJobInfo`](API/10-프로세스-잡.md#pjgetalljobinfo) | 프로세스 잡 전체를 읽을 수 있게 엽니다. |
+| [`PJRspVerify`](API/10-프로세스-잡.md#pjrspverify) | 서버가 프로세스 잡을 만들려는 요청에 답합니다. |
+| [`PJRspCommand`](API/10-프로세스-잡.md#pjrspcommand) | 잡에 온 명령에 답합니다. |
+| [`PJRspSetRcpVariable`](API/10-프로세스-잡.md#pjrspsetrcpvariable) | 서버가 레시피 변수를 바꾸려는 요청에 답합니다. |
+| [`PJRspSetStartMethod`](API/10-프로세스-잡.md#pjrspsetstartmethod) | 서버가 자동 시작인지를 바꾸려는 요청에 답합니다. |
+| [`PJRspSetMtrlOrder`](API/10-프로세스-잡.md#pjrspsetmtrlorder) | 서버가 처리 순서를 바꾸려는 요청에 답합니다. |
+| [`GetPRJobID`](API/10-프로세스-잡.md#getprjobid) | `index`번째 잡의 번호를 읽습니다. |
+| [`GetPRJobState`](API/10-프로세스-잡.md#getprjobstate) | `index`번째 잡의 상태를 읽습니다. |
+| [`GetPRJobAutoStart`](API/10-프로세스-잡.md#getprjobautostart) | `index`번째 잡이 저절로 시작하는지 읽습니다. |
+| [`GetPRJobMtrlOrder`](API/10-프로세스-잡.md#getprjobmtrlorder) | `index`번째 잡의 처리 순서를 읽습니다. |
+| [`GetPRJobMtrlFormat`](API/10-프로세스-잡.md#getprjobmtrlformat) | `index`번째 잡의 자재 형식을 읽습니다. |
+| [`GetPRJobCarrierCount`](API/10-프로세스-잡.md#getprjobcarriercount) | `index`번째 잡의 자재 수를 읽습니다. |
+| [`GetPRJobCarrier`](API/10-프로세스-잡.md#getprjobcarrier) | `index`번째 잡의 자재와 슬롯을 읽습니다. |
+| [`GetPRJobRcpID`](API/10-프로세스-잡.md#getprjobrcpid) | `index`번째 잡의 레시피 이름을 읽습니다. |
+| [`GetPRJobRcpParamCount`](API/10-프로세스-잡.md#getprjobrcpparamcount) | `index`번째 잡의 레시피 변수가 몇 개인지 읽습니다. |
+| [`GetPRJobRcpParam`](API/10-프로세스-잡.md#getprjobrcpparam) | `index`번째 잡의 레시피 변수를 읽습니다. |
+| [`GetPRJobClose`](API/10-프로세스-잡.md#getprjobclose) | `PJGetAllJobInfo`로 연 것을 닫습니다. |
+| [`OnPJReqVerify`](API/10-프로세스-잡.md#onpjreqverify) | 서버가 프로세스 잡을 만들려고 함. 여러 개가 한 번에 올 수 있음 |
+| [`OnPJCreated`](API/10-프로세스-잡.md#onpjcreated) | 프로세스 잡이 만들어짐 |
+| [`OnPJStateChanged`](API/10-프로세스-잡.md#onpjstatechanged) | 프로세스 잡의 상태가 바뀜 |
+| [`OnPJSettingUpStart`](API/10-프로세스-잡.md#onpjsettingupstart) | 잡의 준비를 시작할 차례가 됨. `PJSettingUpStart`를 부르고 준비함 |
+| [`OnPJManualStartDisplay`](API/10-프로세스-잡.md#onpjmanualstartdisplay) | 온라인 Remote가 아닐 때 작업자가 잡을 시작해야 함. 작업자가 누르면 `PJReqCommand(1, …)`을 부름 |
+| [`OnPJDeleted`](API/10-프로세스-잡.md#onpjdeleted) | 프로세스 잡이 지워짐 |
+| [`OnPJReqCommand`](API/10-프로세스-잡.md#onpjreqcommand) | 서버가 잡에 명령함. 시작할 차례가 되었을 때도 1로 옴 |
+| [`OnPJReqSetRecipeVariable`](API/10-프로세스-잡.md#onpjreqsetrecipevariable) | 서버가 레시피 변수를 바꾸려고 함 |
+| [`OnPJReqSetStartMethod`](API/10-프로세스-잡.md#onpjreqsetstartmethod) | 서버가 자동 시작인지를 바꾸려고 함 |
+| [`OnPJReqSetMtrlOrder`](API/10-프로세스-잡.md#onpjreqsetmtrlorder) | 서버가 처리 순서를 바꾸려고 함 |
+| [`OnPJRspCreate`](API/10-프로세스-잡.md#onpjrspcreate) | PJReqCreate의 결과 |
+| [`OnPJRspCommand`](API/10-프로세스-잡.md#onpjrspcommand) | PJReqCommand의 결과 |
+| [`OnPJRspGetJob`](API/10-프로세스-잡.md#onpjrspgetjob) | PJReqGetJob의 답 |
+| [`OnPJRspGetAllJobID`](API/10-프로세스-잡.md#onpjrspgetalljobid) | PJReqGetAllJobID의 답 |
 
 ### 컨트롤 잡(E94)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `CJReqCreate(string job, long autoStart, long count, string[] processJobs)` | 장비에서 잡을 만든다 |
-| `CJReqCommand(string job, long command, string name, string value)` | 장비에서 잡에 명령한다 |
-| `CJReqSelect(string job)` | 이 잡을 진행하기로 고른다 |
-| `CJReqHOQJob(string job)` | 맨 앞으로 옮긴다 |
-| `CJGetHOQJob()` | 맨 앞의 잡을 달라고 한다. OnCJGetHOQJob으로 온다 |
-| `CJReqGetJob(string job)` | 잡 하나를 달라고 한다. OnCJRspGetJob으로 온다 |
-| `CJReqGetAllJobID()` | 잡 번호 전체를 달라고 한다. OnCJRspGetAllJobID로 온다 |
-| `CJSetJobInfo(string job, long state, long autoStart, long count, string[] processJobs)` | 잡 하나를 되살린다 |
-| `CJDelJobInfo(string job)` | 잡 하나를 지운다 |
-| `CJDelAllJobInfo()` | 잡을 모두 지운다 |
-| `CJGetAllJobInfo(ref long obj, ref long count)` | 잡 전체를 읽을 수 있게 연다 |
-| `CJRspVerify(long msg, string job, long result, long errors, long[] codes, string[] texts)` | OnCJReqVerify에 답한다. 0이면 받아들임 |
-| `CJRspCommand(long msg, string job, long result, long errors, long[] codes, string[] texts)` | OnCJReqCommand에 답한다. 1이면 받아들임 |
-| `GetCtrlJobID(long obj, long index, ref string job)` | index번째 잡의 번호 |
-| `GetCtrlJobState(long obj, long index, ref long state)` | 상태 |
-| `GetCtrlJobStartMethod(long obj, long index, ref long autoStart)` | 자동 시작인지 |
-| `GetCtrlJobPRJobCount(long obj, long index, ref long count)` | 프로세스 잡의 수 |
-| `GetCtrlJobPRJobIDs(long obj, long index, long count, ref string[] jobs)` | 프로세스 잡의 번호 |
-| `GetCtrlJobClose(long obj)` | 연 것을 닫는다 |
-| `OnCJCreated(string job, long autoStart, long count, string[] processJobs)` | 잡이 만들어짐 |
-| `OnCJStateChanged(string job, long state)` | 잡의 상태가 바뀜 |
-| `OnCJManualStartDisplay(string job)` | 온라인 Remote가 아닐 때 작업자가 시작해야 함 |
-| `OnCJDeleted(string job)` | 잡이 지워짐 |
-| `OnCJHOQJobChanged(string job)` | 맨 앞의 잡이 바뀜 |
-| `OnCJReqVerify(long msg, string job, long carriers, string[] carrierIds, long count, string[] processJobs, long order, long autoStart)` | 서버가 잡을 만들려고 함. 설정에서 물어보기를 켰을 때만 |
-| `OnCJReqCommand(long msg, string job, long command)` | 서버의 명령. 설정에서 물어보기를 켰을 때만 |
-| `OnCJRspCreate(string job, long result)` | CJReqCreate의 결과 |
-| `OnCJRspCommand(string job, long command, long result)` | CJReqCommand의 결과 |
-| `OnCJRspSelect(string job, long result)` | CJReqSelect의 결과 |
-| `OnCJRspHOQJob(string job, long result)` | CJReqHOQJob의 결과 |
-| `OnCJGetHOQJob(string job)` | CJGetHOQJob의 답 |
-| `OnCJRspGetJob(string job, long autoStart, long count, string[] processJobs, long result)` | CJReqGetJob의 답 |
-| `OnCJRspGetAllJobID(long count, string[] jobs)` | CJReqGetAllJobID의 답 |
+| [`CJReqCreate`](API/11-컨트롤-잡.md#cjreqcreate) | 장비에서 컨트롤 잡을 만듭니다. 프로세스 잡을 먼저 만들어 둡니다. |
+| [`CJReqCommand`](API/11-컨트롤-잡.md#cjreqcommand) | 장비에서 컨트롤 잡에 명령합니다. |
+| [`CJReqSelect`](API/11-컨트롤-잡.md#cjreqselect) | 이 컨트롤 잡을 진행하기로 고릅니다. 고르면 준비할 차례가 된 프로세스 잡의 `OnPJSettingUpStart`가 옵니다. |
+| [`CJReqHOQJob`](API/11-컨트롤-잡.md#cjreqhoqjob) | 이 컨트롤 잡을 대기 줄의 맨 앞으로 옮깁니다. |
+| [`CJGetHOQJob`](API/11-컨트롤-잡.md#cjgethoqjob) | 대기 줄 맨 앞의 컨트롤 잡을 달라고 합니다. 답은 `OnCJGetHOQJob`으로 옵니다. |
+| [`CJReqGetJob`](API/11-컨트롤-잡.md#cjreqgetjob) | 컨트롤 잡 하나를 달라고 합니다. 답은 `OnCJRspGetJob`으로 옵니다. |
+| [`CJReqGetAllJobID`](API/11-컨트롤-잡.md#cjreqgetalljobid) | 컨트롤 잡 번호 전체를 달라고 합니다. 답은 `OnCJRspGetAllJobID`로 옵니다. |
+| [`CJSetJobInfo`](API/11-컨트롤-잡.md#cjsetjobinfo) | 컨트롤 잡 하나를 되살립니다. 프로세스 잡을 먼저 되살려 둡니다. |
+| [`CJDelJobInfo`](API/11-컨트롤-잡.md#cjdeljobinfo) | 컨트롤 잡 하나를 지웁니다. |
+| [`CJDelAllJobInfo`](API/11-컨트롤-잡.md#cjdelalljobinfo) | 컨트롤 잡을 모두 지웁니다. |
+| [`CJGetAllJobInfo`](API/11-컨트롤-잡.md#cjgetalljobinfo) | 컨트롤 잡 전체를 읽을 수 있게 엽니다. |
+| [`CJRspVerify`](API/11-컨트롤-잡.md#cjrspverify) | 서버가 컨트롤 잡을 만들려는 요청에 답합니다. |
+| [`CJRspCommand`](API/11-컨트롤-잡.md#cjrspcommand) | 컨트롤 잡에 온 명령에 답합니다. |
+| [`GetCtrlJobID`](API/11-컨트롤-잡.md#getctrljobid) | `index`번째 잡의 번호를 읽습니다. |
+| [`GetCtrlJobState`](API/11-컨트롤-잡.md#getctrljobstate) | `index`번째 잡의 상태를 읽습니다. |
+| [`GetCtrlJobStartMethod`](API/11-컨트롤-잡.md#getctrljobstartmethod) | `index`번째 잡이 저절로 시작하는지 읽습니다. |
+| [`GetCtrlJobPRJobCount`](API/11-컨트롤-잡.md#getctrljobprjobcount) | `index`번째 잡에 든 프로세스 잡의 수를 읽습니다. |
+| [`GetCtrlJobPRJobIDs`](API/11-컨트롤-잡.md#getctrljobprjobids) | `index`번째 잡에 든 프로세스 잡의 번호를 읽습니다. |
+| [`GetCtrlJobClose`](API/11-컨트롤-잡.md#getctrljobclose) | `CJGetAllJobInfo`로 연 것을 닫습니다. |
+| [`OnCJCreated`](API/11-컨트롤-잡.md#oncjcreated) | 컨트롤 잡이 만들어짐 |
+| [`OnCJStateChanged`](API/11-컨트롤-잡.md#oncjstatechanged) | 컨트롤 잡의 상태가 바뀜 |
+| [`OnCJManualStartDisplay`](API/11-컨트롤-잡.md#oncjmanualstartdisplay) | 온라인 Remote가 아닐 때 작업자가 컨트롤 잡을 시작해야 함. 작업자가 누르면 `CJReqCommand(…, 1, "", "")`을 부름 |
+| [`OnCJDeleted`](API/11-컨트롤-잡.md#oncjdeleted) | 컨트롤 잡이 지워짐 |
+| [`OnCJHOQJobChanged`](API/11-컨트롤-잡.md#oncjhoqjobchanged) | 대기 줄 맨 앞의 컨트롤 잡이 바뀜 |
+| [`OnCJReqVerify`](API/11-컨트롤-잡.md#oncjreqverify) | 서버가 컨트롤 잡을 만들려고 함. 설정의 `xgem.verifyControlJobs`를 켰을 때만 옴 |
+| [`OnCJReqCommand`](API/11-컨트롤-잡.md#oncjreqcommand) | 서버가 컨트롤 잡에 명령함. 설정의 `xgem.verifyControlJobs`를 켰을 때만 옴 |
+| [`OnCJRspCreate`](API/11-컨트롤-잡.md#oncjrspcreate) | CJReqCreate의 결과 |
+| [`OnCJRspCommand`](API/11-컨트롤-잡.md#oncjrspcommand) | CJReqCommand의 결과 |
+| [`OnCJRspSelect`](API/11-컨트롤-잡.md#oncjrspselect) | CJReqSelect의 결과 |
+| [`OnCJRspHOQJob`](API/11-컨트롤-잡.md#oncjrsphoqjob) | CJReqHOQJob의 결과 |
+| [`OnCJGetHOQJob`](API/11-컨트롤-잡.md#oncjgethoqjob) | CJGetHOQJob의 답 |
+| [`OnCJRspGetJob`](API/11-컨트롤-잡.md#oncjrspgetjob) | CJReqGetJob의 답 |
+| [`OnCJRspGetAllJobID`](API/11-컨트롤-잡.md#oncjrspgetalljobid) | CJReqGetAllJobID의 답 |
 
 ### 기판(E90)
 
-| 이름과 인자 | 하는 일 |
+| 이름 | 하는 일 |
 |---|---|
-| `STSSetSubstLocationInfo(string loc, string substrate)` | 기판 자리에 무엇이 있는지 정한다. 처음 켰을 때 |
-| `STSSetBatchLocationInfo(string loc, string substrate)` | 위와 같다. 여러 장을 한꺼번에 처리하는 자리 |
-| `STSSetSubstrateInfo(string loc, string substrate, long transport, long processing, long reading)` | 기판 하나의 정보를 되살린다 |
-| `STSDelSubstrateInfo(string substrate)` | 기판 하나의 정보를 지운다 |
-| `STSDelAllSubstrateInfo()` | 기판 정보를 모두 지운다 |
-| `STSGetAllSubstrateInfo(ref long obj, ref long count)` | 기판 전체를 읽을 수 있게 연다 |
-| `STSSetTransport(string loc, string substrate, long state)` | 기판을 이 자리로 옮겼음 |
-| `STSSetBatchTransport(long count, string[] locs, string[] substrates, long state)` | 위와 같다. 여러 장 |
-| `STSSetProcessing(string loc, string substrate, long state)` | 기판의 처리 상태 |
-| `STSSetBatchProcessing(long count, string[] locs, string[] substrates, long state)` | 위와 같다. 여러 장 |
-| `STSSetSubstrateID(string loc, string substrate, string read, long result)` | 기판 번호를 읽은 결과 |
-| `STSSetMaterialArrived(string material)` | 자재가 도착했음 |
-| `STSReqCreateSubstrate(string loc, string substrate)` | 장비에서 기판을 등록한다 |
-| `STSReqProceedSubstrate(string loc, string substrate, string read)` | 작업자가 기판을 확인했음 |
-| `STSReqCancelSubstrate(string loc, string substrate)` | 작업자가 기판을 확인하지 않음 |
-| `STSReqDeleteSubstrate(string loc, string substrate)` | 장비에서 기판 등록을 지운다 |
-| `STSRspCreateSubstrate(long msg, string loc, string substrate, long result, long errors, long[] codes, string[] texts)` | OnSTSReqCreateSubstrate에 답한다 |
-| `STSRspCancelSubstrate(long msg, string loc, string substrate, long result, long errors, long[] codes, string[] texts)` | OnSTSReqCancelSubstrate에 답한다 |
-| `STSRspUpdateSubstrate(long msg, string loc, string substrate, long result, long errors, long[] codes, string[] texts)` | OnSTSReqUpdateSubstrate에 답한다 |
-| `STSRspDeleteSubstrate(long msg, string loc, string substrate, long result)` | OnSTSReqDeleteSubstrate에 답한다 |
-| `GetSubstrateID(long obj, long index, ref string substrate)` | index번째 기판의 번호 |
-| `GetSubstrateState(long obj, long index, ref long transport, ref long processing, ref long reading)` | 위치, 처리, 번호 확인 상태 |
-| `GetSubstrateLocID(long obj, long index, ref string loc)` | 있는 자리 |
-| `GetSubstrateClose(long obj)` | 연 것을 닫는다 |
-| `OnSTSSubstLocStateChanged(string loc, long state)` | 기판 자리가 비거나(0) 참(1) |
-| `OnSTSBatchLocStateChanged(string loc, long state)` | 위와 같다. 여러 장을 한꺼번에 처리하는 자리 |
-| `OnSTSTransportChanged(string loc, string substrate, long state)` | 기판의 위치 상태가 바뀜 |
-| `OnSTSProcessingChanged(string loc, string substrate, long state)` | 기판의 처리 상태가 바뀜 |
-| `OnSTSReadingChanged(string loc, string substrate, long state)` | 기판 번호의 확인 상태가 바뀜 |
-| `OnSTSSubstrateCreated(string loc, string substrate, long type, long transport, long processing)` | 기판이 등록됨 |
-| `OnSTSSubstrateDeleted(string substrate)` | 기판 등록이 지워짐 |
-| `OnSTSConfirmSucceeded(string loc, string substrate, string read)` | 기판 번호가 확인됨 |
-| `OnSTSConfirmFailed(string loc, string substrate)` | 기판 번호가 확인되지 않음 |
-| `OnSTSConfirmDisplay(string loc, string substrate, string read)` | 온라인 Remote가 아닐 때 작업자가 기판 번호를 확인해야 함 |
-| `OnSTSReqCreateSubstrate(long msg, string loc, string substrate)` | 서버가 기판을 등록하려고 함 |
-| `OnSTSReqCancelSubstrate(long msg, string loc, string substrate)` | 서버가 기판을 확인하지 않음 |
-| `OnSTSReqUpdateSubstrate(long msg, string loc, string substrate, long type, long transport, long processing)` | 서버가 기판 정보를 바꾸려고 함 |
-| `OnSTSReqDeleteSubstrate(long msg, string loc, string substrate)` | 서버가 기판 등록을 지우려고 함 |
-| `OnSTSRspCreateSubstrate(string loc, string substrate, long result)` | STSReqCreateSubstrate의 결과 |
-| `OnSTSRspCancelSubstrate(string loc, string substrate, long result)` | STSReqCancelSubstrate의 결과 |
-| `OnSTSRspDeleteSubstrate(string loc, string substrate, long result)` | STSReqDeleteSubstrate의 결과 |
+| [`STSSetSubstLocationInfo`](API/12-기판.md#stssetsubstlocationinfo) | 기판 자리에 무엇이 있는지 정합니다. 프로그램을 처음 켰을 때 씁니다. |
+| [`STSSetBatchLocationInfo`](API/12-기판.md#stssetbatchlocationinfo) | 여러 장을 한꺼번에 처리하는 자리에 무엇이 있는지 정합니다. 프로그램을 처음 켰을 때 씁니다. |
+| [`STSSetSubstrateInfo`](API/12-기판.md#stssetsubstrateinfo) | 기판 하나의 정보를 되살립니다. 프로그램을 다시 켰는데 장비에 기판이 남아 있을 때 씁니다. |
+| [`STSDelSubstrateInfo`](API/12-기판.md#stsdelsubstrateinfo) | 기판 하나의 정보를 지웁니다. |
+| [`STSDelAllSubstrateInfo`](API/12-기판.md#stsdelallsubstrateinfo) | 기판 정보를 모두 지웁니다. |
+| [`STSGetAllSubstrateInfo`](API/12-기판.md#stsgetallsubstrateinfo) | 기판 전체를 읽을 수 있게 엽니다. |
+| [`STSSetTransport`](API/12-기판.md#stssettransport) | 기판을 옮겼다고 알립니다. |
+| [`STSSetBatchTransport`](API/12-기판.md#stssetbatchtransport) | 기판 여러 장을 옮겼다고 한 번에 알립니다. |
+| [`STSSetProcessing`](API/12-기판.md#stssetprocessing) | 기판의 처리 상태가 바뀌었다고 알립니다. |
+| [`STSSetBatchProcessing`](API/12-기판.md#stssetbatchprocessing) | 기판 여러 장의 처리 상태가 바뀌었다고 한 번에 알립니다. |
+| [`STSSetSubstrateID`](API/12-기판.md#stssetsubstrateid) | 기판에서 번호를 읽은 결과를 알립니다. |
+| [`STSSetMaterialArrived`](API/12-기판.md#stssetmaterialarrived) | 자재가 도착했다고 알립니다. `CMSSetMaterialArrived`와 같습니다. |
+| [`STSReqCreateSubstrate`](API/12-기판.md#stsreqcreatesubstrate) | 장비에서 기판을 등록합니다. 캐리어 없이 들어온 기판에 씁니다. |
+| [`STSReqProceedSubstrate`](API/12-기판.md#stsreqproceedsubstrate) | 작업자가 기판 번호를 확인했다고 알립니다. |
+| [`STSReqCancelSubstrate`](API/12-기판.md#stsreqcancelsubstrate) | 작업자가 기판 번호를 확인하지 않기로 했다고 알립니다. |
+| [`STSReqDeleteSubstrate`](API/12-기판.md#stsreqdeletesubstrate) | 장비에서 기판 등록을 지웁니다. |
+| [`STSRspCreateSubstrate`](API/12-기판.md#stsrspcreatesubstrate) | OnSTSReqCreateSubstrate에 답합니다 |
+| [`STSRspCancelSubstrate`](API/12-기판.md#stsrspcancelsubstrate) | OnSTSReqCancelSubstrate에 답합니다 |
+| [`STSRspUpdateSubstrate`](API/12-기판.md#stsrspupdatesubstrate) | OnSTSReqUpdateSubstrate에 답합니다 |
+| [`STSRspDeleteSubstrate`](API/12-기판.md#stsrspdeletesubstrate) | OnSTSReqDeleteSubstrate에 답합니다 |
+| [`GetSubstrateID`](API/12-기판.md#getsubstrateid) | `index`번째 기판의 번호를 읽습니다. |
+| [`GetSubstrateState`](API/12-기판.md#getsubstratestate) | `index`번째 기판의 위치, 처리, 번호 확인 상태를 읽습니다. |
+| [`GetSubstrateLocID`](API/12-기판.md#getsubstratelocid) | `index`번째 기판이 있는 자리를 읽습니다. |
+| [`GetSubstrateClose`](API/12-기판.md#getsubstrateclose) | `STSGetAllSubstrateInfo`로 연 것을 닫습니다. |
+| [`OnSTSSubstLocStateChanged`](API/12-기판.md#onstssubstlocstatechanged) | 기판 자리가 비거나 참 |
+| [`OnSTSBatchLocStateChanged`](API/12-기판.md#onstsbatchlocstatechanged) | 여러 장을 한꺼번에 처리하는 자리가 비거나 참 |
+| [`OnSTSTransportChanged`](API/12-기판.md#onststransportchanged) | 기판의 위치 상태가 바뀜 |
+| [`OnSTSProcessingChanged`](API/12-기판.md#onstsprocessingchanged) | 기판의 처리 상태가 바뀜 |
+| [`OnSTSReadingChanged`](API/12-기판.md#onstsreadingchanged) | 기판 번호의 확인 상태가 바뀜 |
+| [`OnSTSSubstrateCreated`](API/12-기판.md#onstssubstratecreated) | 기판이 등록됨 |
+| [`OnSTSSubstrateDeleted`](API/12-기판.md#onstssubstratedeleted) | 기판 등록이 지워짐 |
+| [`OnSTSConfirmSucceeded`](API/12-기판.md#onstsconfirmsucceeded) | 기판 번호가 확인됨 |
+| [`OnSTSConfirmFailed`](API/12-기판.md#onstsconfirmfailed) | 기판 번호가 확인되지 않음 |
+| [`OnSTSConfirmDisplay`](API/12-기판.md#onstsconfirmdisplay) | 온라인 Remote가 아닐 때 작업자가 기판 번호를 확인해야 함 |
+| [`OnSTSReqCreateSubstrate`](API/12-기판.md#onstsreqcreatesubstrate) | 서버가 기판을 등록하려고 함 |
+| [`OnSTSReqCancelSubstrate`](API/12-기판.md#onstsreqcancelsubstrate) | 서버가 기판을 확인하지 않음 |
+| [`OnSTSReqUpdateSubstrate`](API/12-기판.md#onstsrequpdatesubstrate) | 서버가 기판 정보를 바꾸려고 함 |
+| [`OnSTSReqDeleteSubstrate`](API/12-기판.md#onstsreqdeletesubstrate) | 서버가 기판 등록을 지우려고 함 |
+| [`OnSTSRspCreateSubstrate`](API/12-기판.md#onstsrspcreatesubstrate) | STSReqCreateSubstrate의 결과 |
+| [`OnSTSRspCancelSubstrate`](API/12-기판.md#onstsrspcancelsubstrate) | STSReqCancelSubstrate의 결과 |
+| [`OnSTSRspDeleteSubstrate`](API/12-기판.md#onstsrspdeletesubstrate) | STSReqDeleteSubstrate의 결과 |
 
 <!-- 함수 목록 끝 -->
 
