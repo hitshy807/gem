@@ -300,7 +300,7 @@ struct Gem300::Impl
     void readId(Port& p, const std::string& id)
     {
         if (!p.present) throw no(24, "NO CARRIER AT PORT"); const CarrierP bound = p.carrier; if (bound && bound->present) throw no(17, "CARRIER ID ALREADY READ"); p.twin.clear();
-        if (id.empty()) { fire("CarrierIDReadFail", { { "PortID", p.id }, { "CarrierID", bound ? bound->id : "" } }); if (bound) { bound->present = true; bound->loc = p.loc; setId(*bound, Waiting); } else { p.noId = true; fire("CarrierUnknownID", { { "PortID", p.id } }); } return; }
+        if (id.empty()) { fire("CarrierIDReadFail", { { "PortID", p.id }, { "CarrierID", bound ? bound->id : "" } }); if (bound) { p.noId = false; bound->present = true; bound->loc = p.loc; setId(*bound, Waiting); } else { p.noId = true; fire("CarrierUnknownID", { { "PortID", p.id } }); } return; }
         needName(id); CarrierP c = carriers.find(id); if (c && (c->present || (c->port && c->port != &p))) { p.noId = true; p.twin = id; fire("CarrierDuplicateID", { { "PortID", p.id }, { "CarrierID", id } }); throw no(11, id); } if (bound && bound != c) drop(bound); // 예약된 번호와 다른 캐리어가 왔다
         const bool known = (bool)c; if (!known) c = newCarrier(id); c->present = true; c->loc = p.loc; c->port = &p; c->at = ++arrivals; p.noId = false; if (known) setId(*c, Ok); else setId(*c, Waiting, true); if (p.carrier != c) attach(p, c);
     }
@@ -311,14 +311,14 @@ struct Gem300::Impl
     }
     void removed(Port& p, bool ready)
     {
-        if (!p.present) throw no(24, "NO CARRIER AT PORT"); if (p.transfer != OutOfService) setTransfer(p, PortBlocked); p.before = -1; p.present = false; p.noId = false; const CarrierP c = p.carrier; fire("MaterialRemoved", { { "PortID", p.id }, { "CarrierID", cidOf(p) } });
+        if (!p.present) throw no(24, "NO CARRIER AT PORT"); if (p.transfer != OutOfService) setTransfer(p, PortBlocked); p.before = -1; p.present = false; p.noId = false; p.twin.clear(); const CarrierP c = p.carrier; fire("MaterialRemoved", { { "PortID", p.id }, { "CarrierID", cidOf(p) } });
         if (c) { drop(c); detach(p, c->id); } if (ready && p.transfer == PortBlocked) setTransfer(p, ToLoad);
     }
     void moved(const CarrierP& c, const std::string& loc, bool ready)
     {
         if (!c->present) throw no(17, "CARRIER NOT AT EQUIPMENT"); if (c->loc == loc) return; Port* to = 0; for (const auto& p : ports) if (p->loc == loc && !to) to = p.get(); Port* from = c->port; const BufferDef *nb = bufferOf(loc), *ob = bufferOf(c->loc); if (!to && !nb && !has(spots, loc)) throw no(3, loc);
         if (to && to->carrier != c && (to->present || to->associated)) throw no(49); if (nb && nb != ob && room(*nb) < 1) throw no(16, "NO BUFFER SPACE"); if (!to && !nb) for (const auto& x : carriers.all) if (x->present && x->loc == loc) throw no(16, loc); c->loc = loc; c->port = to; fire("CarrierLocationChanged", values(*c)); if (from) { from->present = false; detach(*from, c->id); if (ready && from->transfer == PortBlocked) setTransfer(*from, ToLoad); }
-        if (to) { to->present = true; if (to->transfer != OutOfService) setTransfer(*to, PortBlocked); attach(*to, c); setReserve(*to, false); outs.erase(std::remove(outs.begin(), outs.end(), c->id), outs.end()); } if (ob != nb) for (const BufferDef* b : { ob, nb }) if (b) fire("BufferCapacityChanged", { { "BufferPartitionInfo", bufferItem(*b) } });
+        if (to) { to->present = true; to->noId = false; to->twin.clear(); if (to->transfer != OutOfService) setTransfer(*to, PortBlocked); attach(*to, c); setReserve(*to, false); outs.erase(std::remove(outs.begin(), outs.end(), c->id), outs.end()); } if (ob != nb) for (const BufferDef* b : { ob, nb }) if (b) fire("BufferCapacityChanged", { { "BufferPartitionInfo", bufferItem(*b) } });
     }
 
     // ================ 프로세스 잡 ================
@@ -690,14 +690,14 @@ struct Gem300::Impl
         if (kind == "port")
         {
             Port& p = needPort(I(d, "port")); const std::string cid = S(d, "carrier", ""); const int to = d.find("transfer") ? pick(S(d, "transfer"), TransferName) : p.transfer; if (!cid.empty()) needName(cid);
-            if (p.carrier && p.carrier->id != cid) { const CarrierP old = p.carrier; if (old->port == &p) { old->port = 0; old->present = false; old->loc.clear(); } detach(p, old->id); } p.noId = false; p.present = yes(d, "present", !cid.empty() && to != ToLoad);
+            if (p.carrier && p.carrier->id != cid) { const CarrierP old = p.carrier; if (old->port == &p) { old->port = 0; old->present = false; old->loc.clear(); } detach(p, old->id); } p.noId = false; p.twin.clear(); p.present = yes(d, "present", !cid.empty() && to != ToLoad);
             if (!cid.empty()) { auto c = carriers.find(cid); if (!c) { c = newCarrier(cid); tellCarrier(*c, "expected"); } c->present = p.present; c->loc = p.present ? p.loc : ""; attach(p, c); } setTransfer(p, to); setAccess(p, yes(d, "auto", p.automatic)); setReserve(p, yes(d, "reserved", p.reserved)); savePort(p); return portJson(p);
         }
         if (kind == "carrier")
         {
             const std::string id = S(d, "carrier"); std::vector<int> map; const bool given = mapOf(d, "slotMap", map); for (int x : map) if (x < 0 || x > 5) throw no(7, "SlotMap"); auto c = carriers.find(id); if (!c) c = newCarrier(id); const std::string loc = S(d, "location", c->loc); Port* to = 0; for (const auto& p : ports) if (p->loc == loc && !to) to = p.get(); if (to && to->carrier && to->carrier != c) throw no(49);
             c->idStatus = pick(S(d, "idStatus", str(c->idStatus)), IdName); c->slotStatus = pick(S(d, "slotMapStatus", str(c->slotStatus)), SlotName); c->access = pick(S(d, "access", str(c->access)), AccessName); if (given && !map.empty()) { c->map = map; c->capacity = (int)map.size(); } if (d.find("lots")) c->lots = textsOf(d, "lots"); if (d.find("substrates")) c->substs = textsOf(d, "substrates"); c->usage = S(d, "usage", c->usage);
-            if (c->port && c->port != to) { Port& old = *c->port; old.present = false; c->port = 0; detach(old, id); } c->loc = loc; c->present = !loc.empty(); if (to) { to->present = true; to->noId = false; if (to->transfer == ToLoad) setTransfer(*to, PortBlocked); attach(*to, c); } else if (!loc.empty() && !bufferOf(loc) && !has(spots, loc)) spots.push_back(loc);
+            if (c->port && c->port != to) { Port& old = *c->port; old.present = false; c->port = 0; detach(old, id); } c->loc = loc; c->present = !loc.empty(); if (to) { to->present = true; to->noId = false; to->twin.clear(); if (to->transfer == ToLoad) setTransfer(*to, PortBlocked); attach(*to, c); } else if (!loc.empty() && !bufferOf(loc) && !has(spots, loc)) spots.push_back(loc);
             if (c->slotStatus == Ok) makeSubsts(*c); tellCarrier(*c, "restored"); return carrierJson(*c);
         }
         if (kind == "pj")

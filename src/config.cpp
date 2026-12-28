@@ -45,23 +45,16 @@ void take(const Json& j, Config& v)
 #undef F
 
 typedef std::vector<std::string> Errors;
-void duplicates(Errors& err, const std::string& what, const std::vector<int64>& ids) { std::map<int64, int> n; for (int64 i : ids) if (++n[i] == 2) err.push_back(what + " 번호 중복: " + str(i)); }
+void duplicates(Errors& err, const std::string& what, const std::vector<int64>& ids) { std::map<int64, int> n; for (int64 i : ids) if (i >= 0 && ++n[i] == 2) err.push_back(what + " 번호 중복: " + str(i)); }
 void tryValue(Errors& err, const std::string& who, Fmt f, const Json& v) { try { Item::make(f, v); } catch (const Error& e) { err.push_back(who + " 값 오류: " + e.what()); } }
 bool among(const std::string& s, std::initializer_list<const char*> l) { for (auto x : l) if (s == x) return true; return false; }
 bool isNumeric(Fmt f) { return f != Fmt::L && f != Fmt::A && f != Fmt::B && f != Fmt::BL && f != Fmt::J && f != Fmt::W; }
 
-/// 설정 파일의 글자를 UTF-8로. 메모장에서 ANSI(이 PC의 문자 코드)나 유니코드로 저장한 것도 읽는다
-std::string decoded(std::string t)
-{
-    if (starts(t, "\xFF\xFE")) return narrow(std::wstring((const wchar_t*)(t.data() + 2), (t.size() - 2) / 2)); const int n = (int)t.size(); if (n == 0 || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, t.data(), n, 0, 0) > 0) return t;
-    std::wstring w((std::size_t)MultiByteToWideChar(CP_ACP, 0, t.data(), n, 0, 0), 0); MultiByteToWideChar(CP_ACP, 0, t.data(), n, &w[0], (int)w.size()); return narrow(w);
-}
-
 void check(Config& c)
 {
     Errors err; std::vector<int64> ids; for (const auto& v : c.variables) ids.push_back(v.id); for (const auto& v : c.constants) ids.push_back(v.id); duplicates(err, "변수/상수", ids); ids.clear(); for (const auto& v : c.events) ids.push_back(v.id); duplicates(err, "이벤트", ids); std::set<int64> ev(ids.begin(), ids.end()); ids.clear(); for (const auto& v : c.alarms) ids.push_back(v.id); duplicates(err, "알람", ids);
-    int64 top = 0; auto number = [&err, &top](const char* what, int64 id, const std::string& name) { if (id < 1) err.push_back(std::string(what) + " '" + name + "'의 id가 없거나 1보다 작음"); top = std::max(top, id); }; for (const auto& v : c.variables) number("변수", v.id, v.name); for (const auto& v : c.constants) number("상수", v.id, v.name); for (const auto& v : c.events) number("이벤트", v.id, v.name); for (const auto& v : c.alarms) number("알람", v.id, v.text);
-    if (!parseFmt(c.idFormat, c.idFmt)) err.push_back("idFormat 오류: " + c.idFormat); else if (top > 0) try { Item::make(c.idFmt, Json(top)); } catch (const Error&) { err.push_back("번호 " + str(top) + "을 idFormat " + c.idFormat + "(으)로 보낼 수 없음"); } if (!parseFmt(c.recipeBodyFormat, c.recipeFmt)) err.push_back("recipeBodyFormat 오류: " + c.recipeBodyFormat);
+    int64 top = 0; auto number = [&err, &top](const char* what, int64 id, const std::string& name) { if (id < 0) err.push_back(std::string(what) + " '" + name + "'의 id가 없거나 0보다 작음"); top = std::max(top, id); }; for (const auto& v : c.variables) number("변수", v.id, v.name); for (const auto& v : c.constants) number("상수", v.id, v.name); for (const auto& v : c.events) number("이벤트", v.id, v.name); for (const auto& v : c.alarms) number("알람", v.id, v.text);
+    if (!parseFmt(c.idFormat, c.idFmt)) err.push_back("idFormat 오류: " + c.idFormat); else if (c.idFmt == Fmt::L || c.idFmt == Fmt::BL || c.idFmt == Fmt::F4 || c.idFmt == Fmt::F8 || c.idFmt == Fmt::J || c.idFmt == Fmt::W) err.push_back("idFormat은 U4, U2, A 같은 번호의 형식: " + c.idFormat); else if (top > 0) try { Item::make(c.idFmt, Json(top)); } catch (const Error&) { err.push_back("번호 " + str(top) + "을 idFormat " + c.idFormat + "(으)로 보낼 수 없음"); } if (!parseFmt(c.recipeBodyFormat, c.recipeFmt)) err.push_back("recipeBodyFormat 오류: " + c.recipeBodyFormat);
     for (auto& v : c.variables) { if (!parseFmt(v.type, v.fmt)) err.push_back("변수 " + str(v.id) + " 형식 오류: " + v.type); else if (v.value) tryValue(err, "변수 " + str(v.id), v.fmt, v.value); }
     for (auto& v : c.constants) { if (!parseFmt(v.type, v.fmt)) err.push_back("상수 " + str(v.id) + " 형식 오류: " + v.type); else tryValue(err, "상수 " + str(v.id), v.fmt, v.value); }
     for (const auto& v : c.constants) if (isNumeric(v.fmt) && v.value && (v.min || v.max)) try { const Item i = Item::make(v.fmt, v.value); if (i.count() == 1 && ((v.min && i.real() < v.min.real()) || (v.max && i.real() > v.max.real()))) err.push_back("상수 " + str(v.id) + "의 value가 min~max를 벗어남: " + i.text()); } catch (const Error&) {} // 값이 틀린 것은 위에서 알렸다
@@ -71,8 +64,9 @@ void check(Config& c)
     if (!among(c.transport, { "hsms", "secs1" })) err.push_back("transport는 hsms 또는 secs1"); if (!among(c.mode, { "passive", "active" })) err.push_back("mode는 passive 또는 active"); if (c.deviceId < 0 || c.deviceId > 32767) err.push_back("deviceId는 0~32767");
     if (!among(c.initialControl, { "online", "offline" })) err.push_back("initialControl은 online 또는 offline"); if (!among(c.onlineMode, { "remote", "local" })) err.push_back("onlineMode는 remote 또는 local");
     auto range = [&err](const char* n, double v, double lo, double hi) { if (!(v >= lo && v <= hi)) err.push_back(std::string(n) + "의 범위는 " + shortest(lo) + "~" + shortest(hi)); };
-    range("port", c.port, 0, 65535); range("apiPort", c.apiPort, 0, 65535); range("t3", c.t3, 1, 600); range("t5", c.t5, 1, 600); range("t6", c.t6, 1, 600); range("t7", c.t7, 1, 600); range("t8", c.t8, 1, 600); range("linktest", c.linktest, 0, 86400); range("commDelay", c.commDelay, 1, 3600); range("t1Ms", c.t1Ms, 10, 10000); range("t2", c.t2, 0.1, 25); range("t4", c.t4, 1, 120); range("retry", c.retry, 0, 31); range("hostReplySeconds", c.hostReplySeconds, 1, 3600); range("logDays", c.logDays, 1, 3650); range("spoolMax", c.spoolMax, 1, 1000000);
-    bool quoted = false, half = false, mark = false; char q = 0; std::string odd; for (char ch : c.clockFormat) { if (quoted) { quoted = ch != q; continue; } if (ch == '\'' || ch == '"') { quoted = true; q = ch; continue; } if (std::isalpha((byte)ch) && !std::strchr("yMdHhmsftKzT", ch)) odd.push_back(ch); half = half || ch == 'h'; mark = mark || ch == 't'; } if (!odd.empty() || (half && !mark)) err.push_back("clockFormat은 yyyyMMddHHmmssff처럼 적음(연 yyyy, 일 dd, 24시간 HH, 1/100초 ff): " + c.clockFormat);
+    range("apiPort", c.apiPort, 0, 65535); range("t3", c.t3, 1, 600); range("commDelay", c.commDelay, 1, 3600); range("hostReplySeconds", c.hostReplySeconds, 1, 3600); range("logDays", c.logDays, 1, 100000); if (c.spoolEnabled) range("spoolMax", c.spoolMax, 1, 1000000); // 쓰지 않는 항목은 보지 않는다
+    if (c.transport == "secs1") { range("t1Ms", c.t1Ms, 10, 10000); range("t2", c.t2, 0.1, 25); range("t4", c.t4, 1, 120); range("retry", c.retry, 0, 31); } else { range("port", c.port, 0, 65535); range("t5", c.t5, 1, 600); range("t6", c.t6, 1, 600); range("t7", c.t7, 1, 600); range("t8", c.t8, 1, 600); range("linktest", c.linktest, 0, 86400); }
+    bool quoted = false, half = false, mark = false; char q = 0; std::string odd; for (char ch : c.clockFormat) { if (quoted) { quoted = ch != q; continue; } if (ch == '\'' || ch == '"') { quoted = true; q = ch; continue; } if (std::isalpha((byte)ch) && !std::strchr("yMdHhmsftKzTZ", ch)) odd.push_back(ch); half = half || ch == 'h'; mark = mark || ch == 't'; } if (!odd.empty() || (half && !mark)) err.push_back("clockFormat은 yyyyMMddHHmmssff처럼 적음(연 yyyy, 일 dd, 24시간 HH, 1/100초 ff): " + c.clockFormat);
     for (const auto& a : c.alarms) for (int64 e : { a.setEvent, a.clearEvent }) if (e != 0 && !ev.count(e)) err.push_back("알람 " + str(a.id) + "의 이벤트 " + str(e) + " 없음");
     for (const auto& v : c.variables) if (v.limitEvent != 0) { if (!ev.count(v.limitEvent)) err.push_back("변수 " + str(v.id) + "의 limitEvent " + str(v.limitEvent) + " 없음"); if (!isNumeric(v.fmt)) err.push_back("변수 " + str(v.id) + ": 숫자 변수만 한계값을 감시할 수 있음"); }
     for (const auto& x : c.askFirst) if (!among(x, { "S1F15", "S1F17", "S2F15", "S3F17", "S3F25", "S3F27", "S14F19", "S16F5", "S16F23", "S16F25", "S16F27", "S16F29" })) err.push_back("askFirst에 쓸 수 없는 메시지: " + x);
@@ -89,6 +83,15 @@ void check(Config& c)
     if (!err.empty()) throw Error("설정 오류\r\n - " + join(err, "\r\n - "));
 }
 } // namespace
+
+std::string decoded(std::string t)
+{
+    const bool big = starts(t, "\xFE\xFF"); if (big) for (std::size_t i = 0; i + 1 < t.size(); i += 2) std::swap(t[i], t[i + 1]); if (big || starts(t, "\xFF\xFE")) return narrow(std::wstring((const wchar_t*)(t.data() + 2), (t.size() - 2) / 2));
+    const int n = (int)t.size(); if (n == 0 || starts(t, "\xEF\xBB\xBF") || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, t.data(), n, 0, 0) > 0) return t;
+    int good = 0, bad = 0; for (std::size_t i = 0; i < t.size();) { const byte ch = (byte)t[i]; const std::size_t len = ch < 0x80 ? 1 : ch >= 0xC2 && ch < 0xE0 ? 2 : ch >= 0xE0 && ch < 0xF0 ? 3 : 0; bool ok = len > 0 && i + len <= t.size(); for (std::size_t k = 1; ok && k < len; k++) ok = ((byte)t[i + k] & 0xC0) == 0x80; if (ch >= 0x80) (ok ? good : bad)++; i += ok ? len : 1; }
+    if (good > bad) return t; // 몇 바이트만 깨진 UTF-8. ANSI로 읽으면 멀쩡한 한글까지 깨진다
+    std::wstring w((std::size_t)MultiByteToWideChar(CP_ACP, 0, t.data(), n, 0, 0), 0); MultiByteToWideChar(CP_ACP, 0, t.data(), n, &w[0], (int)w.size()); return narrow(w);
+}
 
 std::shared_ptr<Config> Config::load(const std::string& path)
 {

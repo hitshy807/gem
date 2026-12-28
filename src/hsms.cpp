@@ -178,7 +178,7 @@ private:
             try
             {
                 if (!l->selected && now - l->connectedAt > conf()->t7) { close(l, "T7 시간 초과(Select 없음)"); continue; } bool late, idle; { std::lock_guard<std::mutex> g(l->control); late = now > l->controlDue && now - l->lastByte > conf()->t6; idle = l->controlDue == NEVER; } if (late) { close(l, "T6 시간 초과(응답 없음)"); continue; }
-                if (l->selected && idle && (l->probe || (conf()->linktest > 0 && now - l->lastLinktest > conf()->linktest))) { l->probe = false; l->lastLinktest = now; std::uint32_t id = ++sys; { std::lock_guard<std::mutex> g(l->control); l->controlSys = id; l->controlDue = now + conf()->t6; } control(l, 5, 0, id, 0xFFFF); }
+                if (l->selected && idle && (l->probe || (conf()->linktest > 0 && now - l->lastLinktest > conf()->linktest))) { l->probe = false; l->lastLinktest = now; std::uint32_t id = ++sys; { std::lock_guard<std::mutex> g(l->control); l->controlSys = id; l->controlDue = now + conf()->t6; } control(l, 5, 0, id, 0xFFFF); std::lock_guard<std::mutex> g(l->control); if (l->controlDue != NEVER) l->controlDue = monotonicMs() + conf()->t6; } // 큰 메시지를 보내는 중이면 그것이 끝난 뒤에 나간다. 나간 때부터 잰다
             }
             catch (const std::exception& e) { say(std::string("감시 오류: ") + e.what()); }
         }

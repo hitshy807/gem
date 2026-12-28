@@ -104,6 +104,40 @@ def glitch(): # 저장 기능을 켠 채, 끊김으로 보지 않을 만큼 짧�
 
 
 @case
+def outage(): # 연결은 멀쩡하고 S1F1에도 답하지만 보고에는 답하지 못하는 서버. 그동안 저장분을 버리면 안 된다
+    d, p, h = rig('passive', '보고를 못 받는 서버', spoolEnabled=True, linktest=20, t3=1, commDelay=1); h.ask(2, 37, L(BL(1), L(U4(1001)))); h.mute.add((6, 11))
+    for i in range(10): d.call('event', ceid=1000 + (i == 5), values={'1001': 'N%d' % i})
+    time.sleep(14); s = d.status(); asked = len(h.values()); h.mute.clear(); ok = d.until(lambda: d.status()['spooled'] == 0, 6); got = [e[1] for e in h.events][-10:]; check('보고를 못 받는 서버: 14초 동안 하나도 버리지 않고, 서버가 돌아오면 차례대로 보냄', s['spooled'] == 10 and s['dropped'] == 0 and ok and got == [1000] * 5 + [1001] + [1000] * 4 and h.values()[-9:] == ['N%d' % i for i in range(10) if i != 5], '저장 %d, 버림 %d, 그동안 다시 보낸 것 %d' % (s['spooled'], s['dropped'], asked)); end(d, p, h)
+
+
+@case
+def stuck(): # 다른 보고에는 답하면서 한 종류에만 답하지 않는 서버. 그것 때문에 나머지가 막히면 안 된다
+    d, p, h = rig('passive', '한 보고에만 답하지 않는 서버', spoolEnabled=True, linktest=20, t3=1, commDelay=1); h.ask(2, 37, L(BL(1), L(U4(1001)))); h.on[(6, 11)] = lambda v: None if v[1] == 1001 else Bi(0); d.call('event', ceid=1001); t = now()
+    for i in range(8): d.call('event', ceid=1000, values={'1001': 'N%d' % i})
+    ok = d.until(lambda: d.status()['spooled'] == 0 and len(h.values()) >= 8, 12); s = d.status(); check('한 보고에만 답하지 않는 서버: 세 번 해 보고 그것만 버림', ok and s['dropped'] == 1 and list(dict.fromkeys(h.values())) == ['N%d' % i for i in range(8)], '%.1f초, 버림 %d, 저장 %d' % (now() - t, s['dropped'], s['spooled'])); end(d, p, h)
+
+
+@case
+def nocheck(): # S1F1에 답하지 않아 onlineCheck를 끈 서버가 보고 하나에 늦게 답함
+    d, p, h = rig('passive', 'S1F1에 답하지 않는 서버', spoolEnabled=True, onlineCheck=False, linktest=20, t3=1, commDelay=1); h.mute.update({(1, 1), (6, 11)}); d.call('event', ceid=1000, values={'1001': 'N0'}); time.sleep(1.3); h.mute.discard((6, 11))
+    for i in range(1, 8): d.call('event', ceid=1000, values={'1001': 'N%d' % i})
+    ok = d.until(lambda: d.status()['spooled'] == 0 and len(set(h.values())) == 8, 6); check('S1F1에 답하지 않는 서버: 보고 하나를 놓쳐도 스스로 다시 보냄', ok and list(dict.fromkeys(h.values())) == ['N%d' % i for i in range(8)], '저장된 채 남은 것 %d' % d.status()['spooled']); end(d, p, h)
+
+
+@case
+def limited(): # 한 번에 보낼 수를 정했으면 스스로 다시 보낼 때도 지킨다
+    d, p, h = rig('passive', '한 번에 5건', spoolEnabled=True, spoolMaxTransmit=5, linktest=20, t3=1, commDelay=1); h.mute.add((6, 11))
+    for i in range(23): d.call('event', ceid=1000, values={'1001': 'N%d' % i})
+    time.sleep(1.5); h.mute.clear(); ok = d.until(lambda: d.status()['spooled'] == 0, 12); time.sleep(0.2); t = [e[0] for e in h.events][-23:]; gap = min(b - a for a, b in zip(t, t[5:])) if len(t) > 5 else 0; check('한 번에 5건(spoolMaxTransmit)씩 나누어 끝까지 보냄', ok and h.values()[-23:] == ['N%d' % i for i in range(23)] and gap > 0.7, '6번째마다 %.1f초 넘게 쉼' % gap); end(d, p, h)
+
+
+@case
+def upload(): # 큰 레시피를 올리는 동안 연결 확인 차례가 와도 끊지 않는다
+    d, p, h = rig('passive', '큰 레시피 올리기', linktest=1, t6=1, t3=30); p.delay = 0.3; b = bytes(range(256)) * 40000; os.makedirs(d.dir + '/recipe', exist_ok=True); open(d.dir + '/recipe/BIG.rcp', 'wb').write(b); t = now(); q = [d.call('recipeUpload', ppid='BIG')['ok'] for _ in range(2)]
+    check('10 MB 레시피를 올리는 동안 끊지 않음', all(q) and not d.seen('link', state='NotConnected') and [g[3][1] for g in h.got if g[1:3] == (7, 3)] == [b, b], '%.1f초에 두 번' % (now() - t)); end(d, p, h)
+
+
+@case
 def blocked(): # 줄이 조용한 동안 XGEM 이름의 함수가 장비 프로그램을 붙잡는 시간. 제한 시간은 기본값(linktest 60, T6 5)이라 드라이버는 아직 끊김을 모른다
     x = XGem(work('blocked'), dll=BIN + '/x64/GemDriver.dll', linktest=60, t6=5, t3=45); p = Proxy(x.cfg['port'], buf=4096); h = Host(p.port); x.start(); t = now()
     while x.state('OnGEMControlStateChanged') != 5 and now() - t < 10: time.sleep(0.02)

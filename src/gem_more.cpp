@@ -92,8 +92,8 @@ void Equipment::saveFormattedLocal(const std::string& pp, const Json& commands)
     for (const auto& x : commands.items()) { const Json* code = x.find("code"); if (!code) throw Error("'code' 값이 필요합니다"); std::vector<Item> p; if (const Json* a = x.find("params")) for (const auto& y : a->items()) p.push_back(guess(y)); c.push_back(Item::L(guess(*code), Item::List(p))); }
     writeFile(f, Item::encode(Item::L(Item::A(pp), Item::A(cfg->model), Item::A(cfg->softwareRevision), Item::List(c)))); recipeChanged(pp, had ? 2 : 1);
 }
-/// 장비에서 레시피를 만들거나(1) 고치거나(2) 지웠을 때(3) 서버에 알린다. builtin이 recipeChanged인 이벤트가 있어야 나간다.
-void Equipment::recipeChanged(const std::string& pp, int status) { Values d; for (const auto& v : cfg->variables) if (v.builtin == "recipeName") d.push_back({ v.id, Val(pp) }); else if (v.builtin == "recipeChange") d.push_back({ v.id, Val(status) }); for (const auto& e : cfg->events) if (e.builtin == "recipeChanged") sendEvent(e.id, d); }
+/// 장비에서 레시피를 만들거나(1) 고치거나(2) 지웠을 때(3) 서버에 알린다. builtin이 recipeChanged인 이벤트가 있어야 나간다. wide: 유니코드(W) 변수에 넣을 이름. 비워 두면 pp
+void Equipment::recipeChanged(const std::string& pp, int status, const std::string& wide) { Values d; for (const auto& v : cfg->variables) if (v.builtin == "recipeName") d.push_back({ v.id, Val(v.fmt == Fmt::W && !wide.empty() ? wide : pp) }); else if (v.builtin == "recipeChange") d.push_back({ v.id, Val(status) }); for (const auto& e : cfg->events) if (e.builtin == "recipeChanged") sendEvent(e.id, d); }
 int Equipment::uploadFormatted(const std::string& pp)
 {
     const Item b = loadFormatted(pp); if (!b || b.count() == 0) throw Error("항목형 레시피 없음: " + pp); const int g = (int)request(7, 1, Item::L(Item::A(pp), Item::U4((int64)Item::encode(b).size()))).body.integer(); if (g != 0 && g != 1) return g; return (int)request(7, 23, b).body.integer();

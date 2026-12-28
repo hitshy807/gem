@@ -4,10 +4,10 @@
 
 namespace gem {
 
-struct VarDef { int64 id = 0; std::string name, type = "A", unit, builtin; Json value, limitMin, limitMax; int64 limitEvent = 0; Fmt fmt = Fmt::A; }; // limitEvent: 한계값 감시(S2F45)를 허용할 때 보고할 이벤트
-struct EcDef { int64 id = 0; std::string name, type = "U4", unit, builtin; Json min, max, value; Fmt fmt = Fmt::U4; };
-struct EventDef { int64 id = 0; std::string name, builtin; };
-struct AlarmDef { int64 id = 0; std::string text; int category = 0; int64 setEvent = 0, clearEvent = 0; bool enabled = false; };
+struct VarDef { int64 id = -1; std::string name, type = "A", unit, builtin; Json value, limitMin, limitMax; int64 limitEvent = 0; Fmt fmt = Fmt::A; }; // limitEvent: 한계값 감시(S2F45)를 허용할 때 보고할 이벤트
+struct EcDef { int64 id = -1; std::string name, type = "U4", unit, builtin; Json min, max, value; Fmt fmt = Fmt::U4; };
+struct EventDef { int64 id = -1; std::string name, builtin; };
+struct AlarmDef { int64 id = -1; std::string text; int category = 0; int64 setEvent = 0, clearEvent = 0; bool enabled = false; };
 struct CommandDef { std::string name; std::vector<std::string> parameters; };
 
 struct PortDef { int id = 0; bool inService = true, automatic = false; std::string location; };
@@ -35,6 +35,9 @@ struct XgemConfig // XGEM과 이름이 같은 함수(xgem 폴더)만 쓰는 설�
     bool askOffline = false, askOnline = false, recipeFiles = false, namedParameters = false, verifyControlJobs = false, autoSelect = false, connectAtStart = false;
     std::string recipeFolder = "XWork\\Recipe", recipeSeparator = "\\", codeType = "U2"; std::vector<std::string> messages, oneWay;
 };
+
+/// 설정 파일의 글자를 UTF-8로. 메모장에서 ANSI(이 PC의 문자 코드)나 유니코드로 저장한 것도 읽는다
+std::string decoded(std::string t);
 
 struct Config
 {

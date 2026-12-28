@@ -173,19 +173,33 @@ void Equipment::tellSpool(int unloading, bool failed)
 /// 연결은 그대로인데 답이 없어 저장했으면 서버는 S6F23을 보낼 까닭을 모른다. 그동안 끊긴 적이 없으면 스스로 다시 보낸다
 void Equipment::retryLater()
 {
-    const int at = commEpoch; timers.add(cfg->commDelay * 1000LL, 0, [this, at] { if (at != commEpoch || !communicating || stopping || spool->count() == 0) return; Outgoing o; o.unload = true; o.f = 1; o.what = "저장분 다시 보내기"; enqueue(o); });
+    const int at = commEpoch; if (retryAt.exchange(at) == at) return; timers.add(cfg->commDelay * 1000LL, 0, [this, at] { int k = at; retryAt.compare_exchange_strong(k, -1); if (at != commEpoch || !communicating || stopping || spool->count() == 0) return; Outgoing o; o.unload = true; o.f = 1; o.what = "저장분 다시 보내기"; queued++; if (!outbox.put(o)) { queued--; retryLater(); } });
 }
 bool Equipment::hostAnswers() { try { link->request(1, 1, Item()); return true; } catch (const RequestError& e) { return e.kind == Fail::Aborted || e.kind == Fail::Rejected; } }
+/// 서버가 이 보고에만 답하지 않는 것인지, 지금 아무 보고도 받지 못하는 것인지. 종류가 다른 저장분 하나를 먼저 보내 본다(제 차례에 한 번 더 간다)
+bool Equipment::answersOthers(int s, int f, const Item& body)
+{
+    const auto kind = [](int s1, int f1, const Item& b) { return "S" + str(s1) + "F" + str(f1) + (s1 == 6 && f1 == 11 && b.isList() && b.count() > 1 && !b[1].isList() ? " " + b[1].text() : ""); }; const std::string mine = kind(s, f, body); int s2 = 0, f2 = 0; std::string b;
+    for (int i = 1; i < 10000 && spool->peek(s2, f2, b, i); i++) { Item x; try { x = Item::decode(b); if (kind(s2, f2, x) == mine) continue; } catch (const FormatError&) { continue; } try { link->request(s2, f2, x); return true; } catch (const RequestError& e) { noReply(e); return e.kind == Fail::Aborted || e.kind == Fail::Rejected; } }
+    return false;
+}
 void Equipment::unload(bool own)
 {
-    if (own && spool->count() > 0 && communicating && (!online() || !hostAnswers())) { retryLater(); return; } // 서버가 아직 답하지 않는 동안 같은 보고를 되풀이해 보내지 않는다
+    if (own && spool->count() > 0 && communicating && (!online() || (cfg->onlineCheck && !hostAnswers()))) { retryLater(); return; } // 서버가 아직 답하지 않는 동안 같은 보고를 되풀이해 보내지 않는다
     int n = 0; bool failed = false; if (spool->count() > 0) tellSpool(1);
-    while (spool->count() > 0 && communicating && !stopping && (own || cfg->spoolMaxTransmit <= 0 || n < cfg->spoolMaxTransmit))
+    while (spool->count() > 0 && communicating && !stopping && (cfg->spoolMaxTransmit <= 0 || n < cfg->spoolMaxTransmit))
     {
-        int s, f; std::string b; if (!spool->peek(s, f, b)) break; Item body; try { body = Item::decode(b); } catch (const FormatError& e) { log.write(std::string("저장분 1건이 깨져 있어 건너뜀: ") + e.what()); spool->pop(); dropped++; continue; } try { link->request(s, f, body); } catch (const RequestError& e) { noReply(e); if (e.kind == Fail::T3Timeout && communicating && hostAnswers()) { dropped++; log.write("저장분 1건 버림: 서버가 다른 메시지에는 답하지만 이 보고에는 답하지 않음"); notify("dropped", Json::object({ { "what", "S" + str(s) + "F" + str(f) } })); } else if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); failed = true; break; } } spool->pop(); n++;
+        int s, f; std::string b; if (!spool->peek(s, f, b)) break; Item body; try { body = Item::decode(b); } catch (const FormatError& e) { log.write(std::string("저장분 1건이 깨져 있어 건너뜀: ") + e.what()); spool->pop(); dropped++; continue; }
+        try { link->request(s, f, body); }
+        catch (const RequestError& e) // 답이 없으면 그대로 두고 나중에 다시 보낸다. 세 번 이어서 답이 없고 서버가 다른 보고에는 답할 때만 그 보고를 버린다
+        {
+            noReply(e); const bool silent = e.kind == Fail::T3Timeout && communicating; if (silent) { tries = b == stuck ? tries + 1 : 1; stuck = b; }
+            if (silent && tries > 2 && answersOthers(s, f, body)) { dropped++; log.write("저장분 1건 버림: 서버가 다른 보고에는 답하지만 이 보고에는 답하지 않음"); notify("dropped", Json::object({ { "what", "S" + str(s) + "F" + str(f) } })); } else if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); failed = true; break; }
+        }
+        spool->pop(); n++;
     }
     tellSpool(0, failed);
-    log.write("재전송 " + str(n) + "건, 남은 저장 " + str(spool->count()) + "건"); if (failed && communicating) retryLater();
+    log.write("재전송 " + str(n) + "건, 남은 저장 " + str(spool->count()) + "건"); if ((failed || (own && spool->count() > 0)) && communicating) retryLater();
 }
 /// 장비가 서버에 직접 요청(스트립 맵 등). 온라인일 때만 가능.
 Message Equipment::request(int s, int f, const Item& body) { if (!communicating || !online()) throw RequestError(Fail::NotSelected, "온라인이 아님"); try { return link->request(s, f, body); } catch (const RequestError& e) { noReply(e); throw; } }
@@ -417,7 +431,7 @@ bool Spool::add(int s, int f, const std::string& body, bool sure) // sure가 fal
 {
     Lock l(sync); if ((int)index.size() >= max) { if (!overwrite) return false; pop(); } const int64 p = length(); const std::uint32_t n = (std::uint32_t)body.size(); std::string b; for (int k = 0; k < 4; k++) b.push_back((char)(n >> (8 * k))); b.push_back((char)s); b.push_back((char)f); b += body; try { write(p, b, sure); } catch (const std::exception&) { try { cut(p); } catch (const std::exception&) {} throw; } index.push_back(p); return true;
 }
-bool Spool::peek(int& s, int& f, std::string& body) { Lock l(sync); if (index.empty()) return false; char b[6]; read(index.front(), b, 6); s = (byte)b[4]; f = (byte)b[5]; body.assign((std::size_t)((byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (std::uint32_t)(byte)b[3] << 24), 0); if (!body.empty()) read(index.front() + 6, &body[0], body.size()); return true; }
+bool Spool::peek(int& s, int& f, std::string& body, int at) { Lock l(sync); if (at >= (int)index.size()) return false; const int64 from = index[(std::size_t)at]; char b[6]; read(from, b, 6); s = (byte)b[4]; f = (byte)b[5]; body.assign((std::size_t)((byte)b[0] | (byte)b[1] << 8 | (byte)b[2] << 16 | (std::uint32_t)(byte)b[3] << 24), 0); if (!body.empty()) read(from + 6, &body[0], body.size()); return true; }
 void Spool::pop() { Lock l(sync); if (index.empty()) return; index.pop_front(); if (index.empty()) { clear(); return; } head = index.front(); if (head > 32 * 1024 * 1024) compact(); savePos(head); }
 void Spool::compact() { std::string rest((std::size_t)(length() - head), 0); if (!rest.empty()) read(head, &rest[0], rest.size()); savePos(0); write(0, rest); cut((int64)rest.size()); for (auto& x : index) x -= head; head = 0; }
 void Spool::clear() { Lock l(sync); index.clear(); head = 0; savePos(0); cut(0); }
