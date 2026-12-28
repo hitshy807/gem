@@ -15,7 +15,7 @@ index: 몇 번째인지. 0부터 | 0
 result: 결과. 0 성공, 음수 실패([오류 번호](API문서.md#오류-번호)) | 0
 ?errors: 거절한 까닭의 수. 없으면 0 | 0
 ?codes: 거절한 까닭의 번호. 없으면 `NULL` | { }
-?texts: 거절한 까닭을 적은 글. 없으면 `NULL` | { }
+?texts: 거절한 까닭을 적은 글. 영문 80자까지. 없으면 `NULL` | { }
 recipe: 레시피 이름 | "RECIPE-1"
 length: 내용의 바이트 수 | 3
 body: 레시피 내용 | { 1, 2, 3 }
@@ -29,6 +29,7 @@ config: 설정 파일의 경로. `gem_config.json`이나 XGEM에서 쓰던 `.cfg
 -10001: 이미 불렀음
 -10012: 설정 파일이 없거나 읽을 수 없음
 -10013: 설정 파일의 내용이 틀림. 틀린 곳은 `LastError()`에 나옴
+-10034: `GemDriver.dll`이 실행 파일 옆에 없거나, 비트 수가 프로그램과 다름
 이어서: OnXGemStateEvent
 
 [Start]
@@ -37,7 +38,7 @@ config: 설정 파일의 경로. `gem_config.json`이나 XGEM에서 쓰던 `.cfg
 더: 설정 파일을 다시 읽습니다. 고친 설정은 `Stop`과 `Start`를 다시 부르면 들어갑니다.
 -10009: `Initialize`를 먼저 불러야 함
 -10013: 설정 파일의 내용이 틀림
--10034: 켜지 못함. `GemDriver.dll`이 없거나, 비트 수가 다르거나, 같은 설정을 쓰는 프로그램이 이미 켜져 있음
+-10034: 켜지 못함. 같은 설정을 쓰는 프로그램이 이미 켜져 있음
 이어서: OnXGemStateEvent, OnGEMControlStateChanged
 
 [Stop]
@@ -63,6 +64,7 @@ name: 항목 이름. 아래 표 | "Port"
 value: 넣을 값 | "5000"
 더: 쓸 수 있는 이름은 `IP`, `Port`, `Active`(`true`나 `false`), `DeviceID`, `T3`, `T5`, `T6`, `T7`, `T8`, `LinkTestInterval`, `RetryLimit`입니다. 대문자와 소문자를 가리지 않습니다.
 더: 바꾼 값은 저장되어 다음에 켤 때도 쓰입니다. 그 뒤에 설정 파일의 같은 항목을 고치면 설정 파일을 따릅니다.
+더: 직렬(SECS-I)이면 `Start`보다 먼저 부릅니다. `Start` 뒤에 바꿨으면 `Stop`과 `Start`를 다시 불러야 통신을 켤 수 있습니다.
 -10007: 쓸 수 없는 값
 -10009: `Initialize`를 먼저 불러야 함
 -10020: 모르는 이름
@@ -80,7 +82,7 @@ state: 0 처음, 1 설정을 읽음, 2 준비 중, 3 준비됨, 4 켜짐 | 4
 >     m_XGem.GEMSetEstablish(1);   // 켜지면 서버와의 통신을 켠다
 
 [OnGEMCommStateChanged]
-state: 1 꺼짐, 2 서버의 S1F13을 기다림, 3 연결되지 않음, 4 S1F13의 답을 기다림, 5 통신 중 | 5
+state: 1 꺼짐, 3 연결되지 않음, 4 S1F13의 답을 기다림, 5 통신 중 | 5
 
 [OnGEMErrorEvent]
 function: 부른 함수의 이름 | "GEMReqPP"
@@ -133,12 +135,12 @@ values: 넣을 값. 숫자도 글자로 적음 | { "LOT-1", "RECIPE-1" }
 더: 이벤트에 실어 보낼 값은 `GEMSetEvent`를 부르기 전에 넣습니다.
 -30251: 설정에 없는 변수 번호
 -30264: 값의 형식이 다름. 숫자 변수에 글자를 넣음
--30274: 설정값(EC) 번호를 넣었고, 값이 범위를 벗어남
+-30274: 설정값(EC) 번호를 넣었고, 값이 범위를 벗어났거나 형식이 다름
 
 [GEMGetVariable]
 설명: 변수 값을 읽습니다.
 ids: 변수 번호 | { 1001, 1201 }
-values: 지금 값 | { "LOT-1", "RECIPE-1" }
+values: 지금 값. BL은 `True`나 `False`, 숫자가 여럿이면 빈칸으로 이음, 목록은 JSON | { "LOT-1", "RECIPE-1" }
 -30251: 설정에 없는 변수 번호
 
 [GEMSetVarName]
@@ -205,6 +207,7 @@ state: 1 켜기, 0 끄기 | 1
 ids: 이벤트 번호 | { 1000, 1001 }
 on: 1 보고함, 0 보고하지 않음 | 1
 더: 서버도 같은 것을 정할 수 있습니다. 나중에 정한 쪽을 따릅니다.
+더: 개수를 0으로 넣으면 모든 이벤트에 적용합니다.
 -30253: 설정에 없는 이벤트 번호가 있음
 
 [GEMGetEventEnable]
@@ -217,6 +220,7 @@ on: 1 보고함, 0 보고하지 않음 | { 1, 0 }
 설명: 알람을 보고할지 정합니다.
 ids: 알람 번호 | { 10101 }
 on: 1 보고함, 0 보고하지 않음 | 1
+더: 개수를 0으로 넣으면 모든 알람에 적용합니다.
 -30252: 설정에 없는 알람 번호가 있음
 
 [GEMGetAlarmEnable]
@@ -283,8 +287,9 @@ result: 0 받아들임, 1 없는 번호, 2 지금 못 함, 3 범위를 벗어남
 [GEMSetECVChanged]
 설명: 장비 화면에서 설정값을 바꿨다고 알립니다.
 values: 바꾼 값 | { "60" }
+더: 하나라도 틀리면 아무것도 바꾸지 않습니다.
 -30263: 설정에 없는 설정값 번호
--30274: 범위를 벗어난 값
+-30274: 범위를 벗어났거나 형식이 다른 값
 
 [GEMGetECVInfo]
 설명: 설정값의 이름, 기본값, 범위, 단위를 읽습니다.
@@ -331,7 +336,8 @@ time: 장비의 지금 시각 | "2026122813450000"
 
 [GEMRspDateTime]
 설명: 서버가 시각을 맞추라는 요청에 답합니다.
-result: 0 맞췄음, 1 거절 | 0
+result: 0 맞췄음, 1 맞추지 않음 | 0
+더: 드라이버는 시계를 바꾸지 않습니다. 프로그램이 Windows 시계를 맞춘 뒤에 답합니다.
 
 [GEMReqLoopback]
 설명: 연결 확인용 메시지(S2F25)를 보냅니다. 서버가 같은 값을 돌려주면 정상입니다.
@@ -340,7 +346,7 @@ values: 보낼 값. 0~255 | { 1, 2, 3 }
 
 [OnGEMReqRemoteCommand]
 설명: 서버가 원격 명령을 보냄
-values: 인자의 값 | { "LOT-1" }
+values: 인자의 값. BL은 `True`나 `False`, 숫자가 여럿이면 빈칸으로 이음, 목록은 JSON | { "LOT-1" }
 > CString strLot;
 > for (int i = 0; i < nCount; i++)
 > {
@@ -370,6 +376,14 @@ texts: 한 줄에 하나씩 | { "LINE 1", "LINE 2" }
 설명: `GEMReqGetDateTime`의 답. 서버의 시각이 옴
 [OnGEMReqDateTime]
 time: 맞출 시각. 서버가 보낸 모양 그대로 | "2026122813450000"
+더: 드라이버는 시계를 바꾸지 않습니다. 프로그램이 Windows 시계를 맞춘 뒤에 답합니다.
+> SYSTEMTIME st = { 0 };                          // strTime = "2026122813450000"
+> _stscanf_s(strTime, _T("%4hu%2hu%2hu%2hu%2hu%2hu"),
+>     &st.wYear, &st.wMonth, &st.wDay, &st.wHour, &st.wMinute, &st.wSecond);
+>
+> // Windows 시계를 맞춘다. 프로그램을 관리자 권한으로 켰을 때만 된다
+> BOOL bSet = strTime.GetLength() >= 14 && SetLocalTime(&st);
+> m_XGem.GEMRspDateTime(nMsgId, bSet ? 0 : 1);     // 0 = 맞췄음, 1 = 맞추지 않음
 [OnGEMRspLoopback]
 values: 서버가 돌려준 값 | { 1, 2, 3 }
 
@@ -571,6 +585,7 @@ count: 명령의 수. 0이면 서버에 없는 레시피 | 2
 result: 항상 0 | 0
 [OnGEMReqPPSendEx]
 설명: 서버가 레시피를 보냄. 내용은 `xgem.recipeFolder`에 레시피 이름의 파일로 들어옴
+더: 파일은 답하기 전에 이미 바뀝니다. 거절해도 되돌리지 않습니다.
 [OnGEMRspPPSendEx]
 설명: `GEMReqPPSendEx`의 답
 result: 0 서버가 받아들임, 그 밖은 거절 | 0
@@ -674,6 +689,7 @@ name: 속성 이름. 아래 표 | "SlotMap"
 더: 프로세스 잡의 속성은 `PRJobState`, `PRMtlNameList`, `PRMtlType`, `PRProcessStart`, `PRRecipeMethod`, `RecID`, `RecVariableList`, `PauseEvent`입니다.
 더: 컨트롤 잡의 속성은 `State`, `StartMethod`, `CurrentPRJob`, `PRJobStatusList`, `ProcessingCtrlSpec`, `CarrierInputSpec`, `ProcessOrderMgmt`, `MtrlOutSpec`, `MtrlOutByStatus`, `DataCollectionPlan`, `PauseEvent`입니다.
 더: 기판의 속성은 `SubstState`, `SubstProcState`, `SubstLocID`, `SubstIDStatus`, `AcquiredID`, `LotID`, `SubstType`, `SubstUsage`, `SubstSource`, `SubstDestination`, `SubstHistory`, `MaterialStatus`입니다.
+더: 기판 자리(`SubstLoc`)의 속성은 `SubstID`, `SubstLocState`입니다.
 -10018: 없는 `nQuery`
 -10020: 없는 속성 이름
 
@@ -820,7 +836,7 @@ state: 1 켜짐, 0 꺼짐 | 1
 
 [CMSSetCarrierMovement]
 설명: 캐리어를 다른 자리로 옮겼다고 알립니다.
-loc: 옮긴 자리. 로드포트나 보관 칸 | "BUFFER1"
+loc: 옮긴 자리. 로드포트, 또는 설정의 `buffers`에 적은 `id`. 칸이 여러 개면 `id` 뒤에 점과 번호를 붙임 | "BUFFER.1"
 -30271: 없는 캐리어이거나 그 자리에 다른 캐리어가 있음
 
 [CMSSetCarrierAccessing]
@@ -1022,7 +1038,7 @@ result: 0 읽음, -1 읽지 못함 | 0
 [OnCMSCarrierInStart]
 설명: 캐리어를 보관 칸으로 옮기기 시작할 차례가 됨. 다 옮기면 `CMSSetCarrierMovement`를 부름
 > // 캐리어를 보관 칸으로 옮긴 뒤에 알린다
-> m_XGem.CMSSetCarrierMovement(_T("BUFFER1"), strCarrier);
+> m_XGem.CMSSetCarrierMovement(_T("BUFFER.1"), strCarrier);   // 설정의 buffers에 적은 BUFFER의 1번 칸
 [OnCMSSubstrateCountChanged]
 설명: 캐리어 안의 기판 수가 바뀜
 count: 기판의 수 | 4
@@ -1104,6 +1120,7 @@ state: 1 준비 중, 3 처리 중, 4 처리 끝, 6 멈추는 중, 7 멈춤, 8 �
 ?names: 레시피 변수의 이름 | { }
 ?values: 레시피 변수의 값 | { }
 더: 이어서 `PJSetState`로 지금 상태를 알립니다. 서버에는 보고하지 않습니다.
+더: 대기 중이던 잡은 상태를 알릴 필요가 없습니다. 차례가 되면 `OnPJSettingUpStart`가 오고, 그때 부르는 `PJSettingUpStart`부터 서버에도 보고합니다.
 [PJDelJobInfo]
 설명: 프로세스 잡 하나를 지웁니다.
 -10007: 잡 번호가 비어 있음
@@ -1225,7 +1242,13 @@ values: 레시피 변수의 값. `names`와 순서가 같음 | { }
 설명: 프로세스 잡이 만들어짐
 [OnPJStateChanged]
 설명: 프로세스 잡의 상태가 바뀜
+더: 서버가 컨트롤 잡을 정지하거나 중단하면, 또는 잡에 걸어 둔 멈춤 이벤트(PauseEvent)가 나면 `OnPJReqCommand` 없이 이 이벤트의 8, 9, 6만 옵니다. 그래서 장비를 멈추는 일은 여기서 합니다.
 state: 0 대기, 1 준비 중, 2 시작 기다림, 3 처리 중, 4 처리 끝, 6 멈추는 중, 7 멈춤, 8 정지하는 중, 9 중단하는 중, 10 정지됨, 11 중단됨, 12 취소됨, 17 잡 끝 | 3
+> if (nState == 6 || nState == 8 || nState == 9)  // 멈추는 중, 정지하는 중, 중단하는 중
+> {
+>     // 장비를 멈춘 뒤에 알린다. 7 = 멈춤, 10 = 정지됨, 11 = 중단됨
+>     m_XGem.PJSetState(strJob, nState == 6 ? 7 : nState + 2);
+> }
 [OnPJSettingUpStart]
 설명: 잡의 준비를 시작할 차례가 됨. `PJSettingUpStart`를 부르고 준비함
 > m_XGem.PJSettingUpStart(strJob);                // 준비를 시작했다고 알린다
@@ -1239,6 +1262,7 @@ state: 0 대기, 1 준비 중, 2 시작 기다림, 3 처리 중, 4 처리 끝, 6
 설명: 프로세스 잡이 지워짐
 [OnPJReqCommand]
 설명: 서버가 잡에 명령함. 시작할 차례가 되었을 때도 1로 옴
+더: 멈춤, 정지, 중단을 받아들이면 `OnPJStateChanged`가 6, 8, 9로 이어서 옵니다. 서버가 컨트롤 잡을 정지하거나 중단하면 이 이벤트 없이 `OnPJStateChanged`만 옵니다.
 > m_XGem.PJRspCommand(nMsgId, nCommand, strJob, 1, 0, NULL, NULL);   // 1 = 받아들임
 > if (nCommand == 1)
 >     m_XGem.PJSetState(strJob, 3);               // 처리를 시작했다고 알린다
@@ -1366,7 +1390,7 @@ result: 0 있음, 음수면 없는 잡 | 0
 # ================ 기판(E90) ================
 [기판(E90)]
 loc: 기판이 있는 자리. 설정의 `locations`에 적은 것이나 캐리어의 칸(`C1.01`) | "STAGE"
-substrate: 기판 번호 | "C1.01"
+substrate: 기판 번호. 서버가 주지 않았으면 캐리어 번호에 칸 번호를 붙인 것 | "C1.01"
 transport: 위치. 0 처음 자리, 1 장비 안, 2 도착한 자리 | 1
 processing: 처리 상태. 0 처리해야 함, 1 처리 중, 2 처리됨, 3 중단됨, 4 멈춤, 5 불량, 6 잃어버림, 7 건너뜀 | 0
 reading: 번호 확인 상태. 0 확인 안 됨, 1 기다림, 2 확인됨, 3 실패 | 2
@@ -1415,6 +1439,8 @@ state: 옮긴 뒤의 위치. 0 처음 자리, 1 장비 안, 2 도착한 자리 |
 이어서: OnSTSTransportChanged
 [STSSetBatchTransport]
 설명: 기판 여러 장을 옮겼다고 한 번에 알립니다.
+더: 다른 기판이 비워 줄 자리로 옮기는 것은 적은 순서와 상관없이 됩니다. 두 장이 자리를 맞바꾸는 것은 받지 않으므로, 로봇 손 같은 빈 자리를 거쳐 나눠 알립니다.
+더: 중간에 거절되면 그 앞의 것은 이미 반영되어 있습니다. 틀린 것을 고쳐 같은 목록으로 다시 부르면 됩니다.
 locs: 기판마다 옮긴 자리 | { "STAGE", "ALIGNER" }
 substrates: 옮긴 기판 | { "C1.01", "C1.02" }
 state: 옮긴 뒤의 위치. 0 처음 자리, 1 장비 안, 2 도착한 자리 | 1
@@ -1429,6 +1455,7 @@ state: 0 처리해야 함, 1 처리 중, 2 처리됨, 3 중단됨, 4 멈춤, 5 �
 이어서: OnSTSProcessingChanged
 [STSSetBatchProcessing]
 설명: 기판 여러 장의 처리 상태가 바뀌었다고 한 번에 알립니다.
+더: 중간에 거절되면 그 앞의 것은 이미 반영되어 있습니다. 틀린 것을 고쳐 같은 목록으로 다시 부르면 됩니다.
 -locs: 기판이 있는 자리 | { "STAGE", "ALIGNER" }
 substrates: 기판 번호 | { "C1.01", "C1.02" }
 state: 0 처리해야 함, 1 처리 중, 2 처리됨, 3 중단됨, 4 멈춤, 5 불량, 6 잃어버림, 7 건너뜀 | 1
@@ -1436,6 +1463,7 @@ state: 0 처리해야 함, 1 처리 중, 2 처리됨, 3 중단됨, 4 멈춤, 5 �
 이어서: OnSTSProcessingChanged
 [STSSetSubstrateID]
 설명: 기판에서 번호를 읽은 결과를 알립니다.
+더: 읽은 번호가 `substrate`와 같으면 바로 확인되고 `OnSTSReadingChanged`(2)만 옵니다. 다르면 서버나 작업자가 확인한 뒤에 `OnSTSConfirmSucceeded`가 옵니다.
 -loc: 읽은 자리 | "ALIGNER"
 substrate: 드라이버가 알고 있는 기판 번호 | "C1.01"
 result: 0 읽음, 그 밖은 읽지 못함 | 0
@@ -1492,6 +1520,8 @@ state: 0 처음 자리, 1 장비 안, 2 도착한 자리 | 1
 state: 0 처리해야 함, 1 처리 중, 2 처리됨, 3 중단됨, 4 멈춤, 5 불량, 6 잃어버림, 7 건너뜀 | 1
 [OnSTSReadingChanged]
 state: 0 확인 안 됨, 1 기다림, 2 확인됨, 3 실패 | 2
+[OnSTSConfirmSucceeded]
+더: 서버가 번호를 바로잡았으면 `substrate`가 바로잡은 번호입니다. 그 뒤로는 그 번호로 부릅니다.
 [OnSTSConfirmDisplay]
 더: 작업자가 확인하면 `STSReqProceedSubstrate`, 아니면 `STSReqCancelSubstrate`를 부릅니다.
 > if (AfxMessageBox(_T("기판 번호가 맞습니까: ") + strRead, MB_YESNO) == IDYES)

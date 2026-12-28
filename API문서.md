@@ -30,7 +30,8 @@
 - 함수는 모두 `long`을 돌려줍니다. 0이면 성공, 음수면 실패입니다. 실패한 까닭은 `m_XGem.LastError()`에 글로 나옵니다.
 - `const`가 없는 포인터(`long*`, `CString*`)는 값을 돌려받는 자리입니다. 배열이면 개수만큼 자리를 만들어 놓고 부릅니다.
 - 이벤트로 받은 배열은 그 함수가 끝나면 지워집니다. 나중에 쓸 값은 복사해 둡니다.
-- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`, `STSRsp…`는 서버의 요청에 답하는 함수입니다. 이벤트로 받은 `nMsgId`를 그대로 넣습니다.
+- `GEMRsp…`, `CMSRsp…`, `PJRsp…`, `CJRsp…`, `STSRsp…`는 서버의 요청에 답하는 함수입니다. 이벤트로 받은 `nMsgId`를 그대로 넣습니다. 보통 바로 돌아오지만, 서버가 읽지 않아 줄이 막혀 있으면 3초까지 기다립니다.
+- 이벤트는 `Initialize`를 부른 화면 스레드로 옵니다. 화면이 없는 스레드에서 부르면 드라이버의 스레드에서 오므로, 화면을 바꿀 때는 `PostMessage`로 넘깁니다.
 - 예시의 번호(변수 1001, 이벤트 1000 등)는 기본 설정 파일 `config\gem_config.json`에 있는 것입니다.
 - C#과 VB.NET도 함수 이름과 인자 순서가 같습니다. 글자는 `string`, 배열은 `long[]`과 `string[]`, 돌려받는 값은 `ref`입니다.
 
@@ -425,7 +426,7 @@
 | 이벤트 | 번호 |
 |---|---|
 | `OnXGemStateEvent` | 0 처음, 1 설정을 읽음, 2 준비 중, 3 준비됨, 4 켜짐 |
-| `OnGEMCommStateChanged` | 1 꺼짐, 2 서버의 S1F13을 기다림, 3 연결되지 않음, 4 S1F13의 답을 기다림, 5 통신 중 |
+| `OnGEMCommStateChanged` | 1 꺼짐, 3 연결되지 않음, 4 S1F13의 답을 기다림, 5 통신 중 |
 | `OnGEMControlStateChanged` | 1 장비 오프라인, 2 온라인으로 가는 중, 3 서버 오프라인, 4 온라인 Local, 5 온라인 Remote |
 
 ### 서버에 주는 답
@@ -437,7 +438,7 @@
 | `GEMRspChangeECV` | 0 받아들임, 1 없는 번호, 2 지금 못 함, 3 범위를 벗어남 |
 | `GEMRspPPLoadInquire` | 0 보내도 됨, 1 이미 있음, 2 자리 없음, 3 이름이 틀림, 4 지금 바쁨, 5 받지 않음 |
 | `GEMRspPPSend`, `GEMRspPPDelete` | 0 받아들임, 1 허락하지 않음, 2 길이가 틀림, 3 자리 없음, 4 없는 레시피, 5 지원하지 않는 방식 |
-| `CMSRsp…`의 `nResult` | 0 받아들임, 그 밖은 거절 |
+| `CMSRsp…`의 `nResult` | 0 받아들임, 4 받아들였고 나중에 끝남, 그 밖은 거절. 꼬리표 읽기·쓰기(`CMSRspCarrierTag…`)는 0만 받아들임 |
 | `PJRspVerify`, `CJRspVerify` | **0이 받아들임** |
 | `PJRspCommand`, `CJRspCommand`, `PJRspSet…` | **1이 받아들임**. 위와 반대이고 XGEM과 같음 |
 
@@ -458,7 +459,7 @@
 | 프로세스 잡 명령 | 1 시작, 2 멈춤, 3 다시 시작, 4 정지, 5 중단, 6 취소 |
 | 프로세스 잡 상태 | 0 대기, 1 준비 중, 2 시작 기다림, 3 처리 중, 4 처리 끝, 6 멈추는 중, 7 멈춤, 8 정지하는 중, 9 중단하는 중, 10 정지됨, 11 중단됨, 12 취소됨, 17 잡 끝 |
 | 컨트롤 잡 명령 | 1 시작, 2 멈춤, 3 다시 시작, 4 취소, 5 고르기 취소, 6 정지, 7 중단, 8 맨 앞으로 |
-| 컨트롤 잡 상태 | 0 대기, 1 골라짐, 2 시작 기다림, 3 진행 중, 4 멈춤, 5 끝, 6 취소됨, 7 고르기 취소됨, 8 정지됨, 9 중단됨, 10 지워짐, 11 맨 앞으로 옮김, 12 만들어짐, 13 다시 시작 |
+| 컨트롤 잡 상태 | 0 대기, 1 골라짐, 2 시작 기다림, 3 진행 중, 4 멈춤, 5 끝, 6 취소됨, 7 고르기 취소됨, 8 정지됨, 9 중단됨, 13 다시 시작. 만들어짐, 맨 앞으로 옮김, 지워짐은 `OnCJCreated`, `OnCJHOQJobChanged`, `OnCJDeleted`로 옴 |
 
 ### 기판과 가동 상태
 
@@ -478,14 +479,14 @@
 | -10008, -10009, -10010 | 켜져 있지 않음, `Initialize`를 안 부름, `Start`를 안 부름 |
 | -10012, -10013 | 설정 파일을 읽을 수 없음, 내용이 틀림 |
 | -10015 ~ -10018, -10020 | 메시지나 이름, 개수가 틀림 |
-| -10034 | 켜지 못함. `GemDriver.dll`이 없거나 비트 수가 다름, 같은 설정을 쓰는 프로그램이 이미 켜져 있음 |
+| -10034 | `Initialize`에서는 `GemDriver.dll`이 없거나 비트 수가 다름, `Start`에서는 같은 설정을 쓰는 프로그램이 이미 켜져 있음 |
 | -10999 | 지원하지 않음. GEM300을 켜지 않고 GEM300 함수를 불렀을 때도 |
 | -30010, -30011 | 온라인이 아님, 지금은 제어 상태를 바꿀 수 없음 |
 | -30023 | 레시피 파일이 없음 |
 | -30251, -30252, -30253, -30263 | 설정에 없는 변수, 알람, 이벤트, 설정값 번호 |
 | -30264, -30274 | 값의 형식이 다름, 범위를 벗어남 |
 | -30267, -30270 | 없는 로드포트, 잘못된 레시피 이름 |
-| -30271 | 지금 상태에서는 할 수 없음. `GEMSetEstablish`에서는 포트를 열 수 없음 |
+| -30271 | 지금 상태에서는 할 수 없음. `GEMSetEstablish`에서는 포트를 열 수 없음, `OnGEMErrorEvent`에서는 서버가 답하지 않았거나 답하기를 거절함(SxF0) |
 
 ## 4. 설정 항목
 
@@ -501,10 +502,13 @@
 | 통신이 끊긴 동안 보고 쌓아 두기(Spool) | `spoolEnabled`, `spoolMax`, `spoolOverwrite` |
 | 온라인으로 갈 때 S1F1을 보낼지 | `onlineCheck` |
 | 서버의 오프라인·온라인 요청을 프로그램에 물어볼지 | `xgem.askOffline`, `xgem.askOnline` |
-| 레시피를 파일로 주고받기(이름이 Ex로 끝나는 함수) | `xgem.recipeFiles`. 폴더는 `xgem.recipeFolder`(기본 `XWork\Recipe`) |
+| 레시피를 파일로 주고받기(이름이 Ex로 끝나는 함수) | `xgem.recipeFiles`. 폴더는 `xgem.recipeFolder`(기본 `XWork\Recipe`, `gem_config.json`이 있는 폴더 기준) |
+| 레시피 이름에서 폴더와 이름을 나누는 글자 | `xgem.recipeSeparator`(기본 `\`). 설정 파일에는 `"\\"`로 적음 |
 | 항목형 레시피의 값에 이름 붙이기(이름이 2로 끝나는 함수) | `xgem.namedParameters` |
+| 항목형 레시피의 명령 번호 형식 | `xgem.codeType`(기본 `U2`). 숫자가 아닌 명령은 A로 보냄 |
 | 프로그램이 직접 처리할 메시지 | `xgem.messages`. 예: `["S2F21"]`. 답이 없는 메시지는 `xgem.oneWay` |
 | 컨트롤 잡을 저절로 고를지, 만들 때 물어볼지 | `xgem.autoSelect`, `xgem.verifyControlJobs` |
+| `Start`에서 통신까지 켤지 | `xgem.connectAtStart`(기본 false) |
 | 로드포트, 기판 자리, 보관 칸 | `gem300`의 `loadPorts`, `locations`, `buffers` |
 | 로드포트 이름(함수의 `loc`) | `loadPorts` 안의 `location`. 안 적으면 `LP1`, `LP2`… |
 | GEM300 변수와 이벤트의 번호 | `gem300`의 `variableIds`, `eventIds` |
@@ -525,6 +529,9 @@
 | `t1Ms`, `t2`, `t4`, `retry` | 500, 10, 45, 3 | 직렬의 제한 시간(`t1Ms`만 1/1000초)과 다시 보내는 횟수 |
 | `multiBlockInquire` | true | 직렬에서 긴 보고를 보내기 전에 물어볼지(S6F5) |
 
+- 케이블이 빠지는 것처럼 줄이 조용히 끊기면 최대 `linktest` + `t6` 뒤에 알아챕니다(기본 65초). 그때까지는 통신 중으로 보이고 보고 함수도 0을 돌려줍니다. 저장 기능을 켜지 않았으면 그동안의 보고는 버려지고 로그에 남습니다. 더 빨리 알아야 하면 `linktest`를 줄입니다.
+- 느린 회선에서 큰 레시피를 주고받으면 `t3`과 `t6`을 가장 큰 메시지가 지나가는 시간보다 길게 잡습니다. 예를 들어 100 KB를 초당 2 KB로 보내면 51초이므로 `t3`은 90, `t6`은 60으로 합니다. `t6`이 짧으면 보내는 중에 연결을 끊고, `t3`이 짧으면 답을 받지 못한 것으로 봅니다.
+
 ### 장비
 
 | 항목 | 기본값 | 뜻 |
@@ -534,22 +541,22 @@
 | `initialControl`, `onlineMode` | `online`, `remote` | 켜졌을 때 `online`·`offline`, 온라인이면 `remote`·`local` |
 | `onlineCheck` | true | 온라인으로 갈 때 S1F1로 서버를 확인할지. false면 통신이 열리면 바로 온라인 |
 | `clockFormat` | `yyyyMMddHHmmssff` | 시각의 모양 |
-| `setSystemClock` | false | 서버가 준 시각으로 Windows 시계도 바꿀지. false면 드라이버 안의 시각만 맞춤 |
+| `setSystemClock` | false | 서버가 준 시각으로 Windows 시계도 바꿀지. false면 서버 시각과의 차이만 기억하므로, 그 뒤에 PC 시계를 바꾸면 그만큼 틀림. XGEM 이름의 함수를 쓰면 쓰이지 않고, `OnGEMReqDateTime`을 받은 프로그램이 시계를 맞춤 |
 | `hostReplySeconds` | 20 | 장비 프로그램의 답을 기다리는 시간(초). 지나면 거절 |
-| `logDir`, `logDays`, `logMaxLines` | `log`, 60, 300 | 로그 폴더, 남겨 둘 날수, 메시지 하나를 몇 줄까지 적을지 |
-| `dataDir` | `data` | 서버가 정한 보고 설정과 쌓아 둔 보고를 두는 폴더 |
+| `logDir`, `logDays`, `logMaxLines` | `log`, 60, 300 | 로그 폴더, 남겨 둘 파일 수(하루에 하나), 메시지 하나를 몇 줄까지 적을지 |
+| `dataDir` | `data` | 서버가 정한 보고 설정, 바뀐 설정값(EC), 로드포트의 상태, 쌓아 둔 보고를 두는 폴더 |
 
 ### 번호
 
 | 항목 | 적는 것 |
 |---|---|
 | `variables` | `id`, `name`, `type`, `unit`, `value`(처음 값). 서버가 한계값 감시(S2F45)를 걸 수 있게 하려면 `limitMin`, `limitMax`, `limitEvent`(넘었을 때 보낼 이벤트) |
-| `constants` | `id`, `name`, `type`, `unit`, `min`, `max`, `value` |
+| `constants` | `id`, `name`, `type`, `unit`, `min`, `max`, `value`(처음 값. 한 번 바뀐 값은 `dataDir`에 남아 다음에도 쓰임) |
 | `events` | `id`, `name` |
 | `alarms` | `id`, `text`, `category`, `enabled`(서버가 켜지 않아도 보고할지), `setEvent`·`clearEvent`(켜지고 꺼질 때 함께 보낼 이벤트) |
 | `commands` | `name`, `parameters`(인자 이름). 여기에 없는 명령과 인자는 거절 |
 
-`type`은 A, W, B, BL, U1, U2, U4, U8, I1, I2, I4, I8, F4, F8, L 가운데 하나입니다. 한글은 W에 넣습니다.
+`type`은 A, W, B, BL, U1, U2, U4, U8, I1, I2, I4, I8, F4, F8, L 가운데 하나입니다. 한글은 W에 넣습니다. XGEM 이름의 함수를 쓰면 A에 넣은 한글과 한글 알람 문구도 이 PC의 문자 코드(EUC-KR)로 갑니다. 5번의 함수나 exe로 쓰면 알람 문구와 이름은 영문과 숫자로 적습니다. 한글은 `?`로 바뀌어 갑니다.
 
 `builtin`을 적으면 드라이버가 스스로 채우거나 보냅니다. 기본 설정 파일에 모두 들어 있으니 번호만 바꾸면 됩니다.
 
@@ -560,9 +567,11 @@
 
 | 항목 | 기본값 | 뜻 |
 |---|---|---|
-| `spoolEnabled` | false | 끊긴 동안의 보고를 쌓았다가 서버가 S6F23으로 달라고 하면 보냄. **서버가 S6F23을 보낼 때만 켬** |
+| `spoolEnabled` | false | 끊긴 동안의 보고를 쌓았다가 서버가 S6F23으로 달라고 하면 보냄. **서버가 S6F23을 보낼 때만 켬**. 끄면 서버가 저장을 정해도(S2F43) 저장하지 않음 |
 | `spoolMax`, `spoolOverwrite` | 10000, false | 쌓을 수 있는 수, 가득 차면 오래된 것부터 버릴지 |
-| `spoolMaxTransmit` | 0 | 한 번에 보낼 수. 0이면 모두 |
+| `spoolMaxTransmit` | 0 | 한 번에 보낼 수. 0이면 모두. 드라이버가 스스로 다시 보낼 때도 지킴 |
+
+연결은 그대로인데 서버가 답하지 않은 보고도 쌓아 둡니다. 이것은 `commDelay`마다 드라이버가 스스로 다시 보냅니다. 서버가 다른 보고에는 답하면서 그 보고에만 세 번 이어서 답하지 않으면, 그 보고만 버리고 로그에 남깁니다.
 
 ### GEM300
 
@@ -573,12 +582,12 @@
 | `enabled` | false | GEM300을 쓸지 |
 | `loadPorts` | | 로드포트. `id`, `location`(이름), `inService`, `auto` |
 | `locations` | | 장비 안에서 기판이 머무는 자리 |
-| `buffers` | | 장비 안의 캐리어 보관 칸. `id`, `type`, `capacity` |
+| `buffers` | | 장비 안의 캐리어 보관 칸. `id`, `type`, `capacity`. 자리 이름은 `id`나, `id` 뒤에 점과 번호를 붙인 것(`BUFFER.1`) |
 | `slots` | 25 | 캐리어의 칸 수 |
 | `eptModules` | `["EQ"]` | 가동 상태(E116)를 따로 보고할 단위 |
 | `varBase`, `eventBase` | 30000 | GEM300 변수와 이벤트 번호의 시작. 우리가 임의로 정한 것 |
 | `variableIds`, `eventIds` | | 고객사 사양서의 번호로 바꾸기. 예: `{ "CarrierID": 5006 }`. 이름은 `GemDriver.exe --list 설정파일`로 봄 |
-| `maxProcessJobs`, `maxControlJobs`, `activeControlJobs` | 50, 20, 1 | 받을 수 있는 잡의 수, 동시에 진행할 컨트롤 잡의 수 |
+| `maxProcessJobs`, `maxControlJobs`, `activeControlJobs` | 50, 20, 1 | 받을 수 있는 잡의 수, 동시에 진행할 컨트롤 잡의 수. XGEM 이름의 함수에서는 `xgem.autoSelect`를 켰을 때만 지키고, 끄면(기본) `CJReqSelect`로 고른 것을 모두 진행함 |
 | `listOrder` | 3 | `ProcessOrderMgmt`에서 "적힌 순서대로"를 뜻하는 번호. 나머지 번호는 먼저 온 자재부터 |
 | `needControlJob` | true | false면 컨트롤 잡 없이 프로세스 잡만으로 진행 |
 | `acceptInLocal` | false | 온라인 Local에서도 서버의 작업 요청을 받을지 |
@@ -587,7 +596,7 @@
 
 ### 레시피와 그 밖
 
-XGEM 이름의 함수를 쓰면 레시피와 메시지는 이벤트로 프로그램에 옵니다. 아래는 5번의 함수를 쓸 때의 항목입니다.
+XGEM 이름의 함수를 쓰면 레시피와 메시지는 이벤트로 프로그램에 옵니다. 아래는 5번의 함수를 쓸 때의 항목입니다. 단, `recipeBodyFormat`은 XGEM 이름의 함수가 레시피를 보낼 때(`GEMReqPPSend`, `GEMRspPP` 등)도 쓰입니다.
 
 | 항목 | 기본값 | 뜻 |
 |---|---|---|
@@ -656,7 +665,7 @@ XGEM을 쓴 적이 없다면 이쪽이 더 단순합니다. 레시피 저장과 
 {"id":6,"cmd":"send","s":1,"f":1,"body":null}                    위와 같음. JSON으로
 ```
 
-한글은 변수 형식을 `W`로 하고 `{"t":"W","v":"온도 이상"}`처럼 넣습니다(UTF-8). 다른 문자 코드는 `"code":1`(UCS-2), `"code":10`(EUC-KR)을 붙입니다. 포트로 접속했다면 끊기 전에 받은 글을 끝까지 읽으세요. 읽지 않고 닫으면 Windows가 방금 보낸 것까지 버립니다.
+한글은 변수 형식을 `W`로 하고 `{"t":"W","v":"온도 이상"}`처럼 넣습니다(UTF-8). 다른 문자 코드는 `"code":1`(UCS-2), `"code":10`(EUC-KR)을 붙입니다. 화면 메시지, 레시피 이름, 스트립 번호처럼 영문만 되는 자리에 한글을 넣으면 실패합니다. 포트로 접속했다면 끊기 전에 받은 글을 끝까지 읽으세요. 읽지 않고 닫으면 Windows가 방금 보낸 것까지 버립니다.
 
 | 하는 일 | 명령 |
 |---|---|
@@ -672,6 +681,12 @@ XGEM을 쓴 적이 없다면 이쪽이 더 단순합니다. 레시피 저장과 
 | 기판 | `substMove{at,location}` `substProcess{at,state,quality}` `substId{at,read}` `substConfirm{at,ok,newId}` `substCreate{substrate,location,type,usage}` `substRemove{at}` `substAtSource{at}` |
 | 가동 상태, GEM300 전체 조회 | `ept{state,task}` `gem300` |
 
+스트립 명령의 결과는 `ack`(서버의 답. 0이면 정상), `id`(스트립 번호), `attrs`(받은 값), `errors`(거절한 까닭)입니다. 맵은 `attrs`의 `Rows`, `Columns`, `CellGrade`에 옵니다. `ok`(C는 `GEM_OK`)는 서버가 답했다는 뜻일 뿐이므로 `ack`가 0인지 꼭 보세요. 받은 맵의 칸 수가 행×열과 맞는지는 프로그램이 봅니다.
+
+```
+{"ack":0,"id":"S1","attrs":{"Lot_No":"L1","Dcc":"D1","Operation_Code":"1000"}}
+```
+
 드라이버가 알려 주는 것은 `evt`로 옵니다. `token`이 있으면 `reply`로 답해야 하고, 20초가 지나면 거절합니다.
 
 | 알림 | 언제 |
@@ -684,7 +699,8 @@ XGEM을 쓴 적이 없다면 이쪽이 더 단순합니다. 레시피 저장과 
 | `recipeReceived` `recipeDeleted` `constant` `clock` | 서버가 레시피를 보내거나 지움, 설정값을 바꿈, 시각을 맞춤 |
 | `dropped` `spool` `hostError` | 보내지 못한 보고, 쌓아 둔 보고의 상태, 서버가 보낸 S9 오류 |
 | `port` `carrier` `job` `substrate` | GEM300 상태가 바뀜. `action`이 무슨 일인지 알려 줌 |
-| `processJobCreate` `controlJobCreate` `substrateUpdate` `recipeVerify` `carrierTagRead` `carrierTagWrite` (`token`) | 서버가 잡을 만들거나, 기판 정보를 고치거나, 레시피 검사나 캐리어 꼬리표 읽기·쓰기를 시킴 |
+| `processJobCreate` `controlJobCreate` `substrateCreate` `substrateDelete` `substrateUpdate` `recipeVerify` `carrierTagRead` `carrierTagWrite` (`token`) | 서버가 잡을 만들거나, 기판을 등록·삭제하거나, 기판 정보를 고치거나, 레시피 검사나 캐리어 꼬리표 읽기·쓰기를 시킴 |
+| `offlineRequest` `onlineRequest` `constantRequest` `carrierRequest` `portRequest` `accessRequest` `substrateService` `jobCommand` `jobParams` `jobStart` `jobOrder` (`token`) | `askFirst`에 적은 요청. 차례로 S1F15, S1F17, S2F15, S3F17, S3F25, S3F27, S14F19, S16F5·F27, S16F23, S16F25, S16F29 |
 
 GEM300에서 캐리어 하나를 처리하는 순서입니다.
 
@@ -692,7 +708,7 @@ GEM300에서 캐리어 하나를 처리하는 순서입니다.
 |---|---|---|
 | 캐리어 도착 | `carrierPlaced{port:1}` → `carrierId{port:1, carrier:"CAR1"}` | `carrier` / `idOk` |
 | 슬롯 읽기 | `slotMap{port:1, map:"33133"}` | `carrier` / `slotMapOk` |
-| 서버가 잡을 만듦 | `reply` (0 받아들임. 거절이면 `text`에 까닭) | `processJobCreate`, `controlJobCreate` |
+| 서버가 잡을 만듦 | `reply` (0 받아들임. 거절이면 `text`에 까닭을 영문으로) | `processJobCreate`, `controlJobCreate` |
 | 준비 | `pjState{job:"PJ1", state:"setupDone"}` | `job` / `setup` → `job` / `start` |
 | 기판 처리 | `substMove{at:"CAR1.01", location:"STAGE"}`, `substProcess{at:"STAGE", state:"Processed"}` | |
 | 끝 | `pjState{job:"PJ1", state:"complete"}` | `job` / `completed` |
@@ -706,7 +722,7 @@ GEM300에서 캐리어 하나를 처리하는 순서입니다.
 |---|---|
 | 서버가 보내는 것, 기본 | S1F1, F3, F11, F13, F15, F17, F21, F23 · S2F13, F15, F17, F23, F25, F29, F31, F33, F35, F37, F39, F41, F43, F45, F47, F49 · S5F3, F5, F7 · S6F15, F19, F23 · S7F1, F3, F5, F17, F19, F23, F25 · S10F3, F5 |
 | 서버가 보내는 것, GEM300 | S3F15, F17, F19, F25, F27, F29, F31 · S14F1, F9, F11, F19 · S16F1, F5, F11, F15, F17, F19, F21, F23, F25, F27, F29 |
-| 장비가 보내는 것 | S1F1, F13 · S5F1 · S6F1, F11 · S7F1, F3, F5, F23, F25, F27 · S9 · S10F1 · S14F1, F3 |
+| 장비가 보내는 것 | S1F1, F13 · S2F17, F25 · S5F1 · S6F1, F5(직렬), F11 · S7F1, F3, F5, F23, F25, F27 · S9 · S10F1 · S14F1, F3 |
 
 S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취소(`CancelSubstrate`), 기판 정보 고치기(`UpdateSubstrateObject`)입니다.
 

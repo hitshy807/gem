@@ -55,7 +55,7 @@ def loadNotes():
 def size(sample): m = re.search(r'\{(.*)\}', sample); return len(re.findall(r'"(?:[^"\\]|\\.)*"|[^,\s]+', m[1])) if m else 0
 def about(x, a): # 인자의 (비워도 되는지, 뜻, 예). 함수, 묶음, 공통 순으로 찾고, 개수를 담은 인자는 배열에서 만든다
     if a.key == 'obj' and x.has('index'): return '', '`%s`로 받은 번호' % opener(x), 'nObjectId'
-    if a.key == 'result' and not x.event and 'Rsp' in x.name and 'result' not in notes.get(x.name, {'args': {}})['args']: return '', '0 받아들임, 그 밖은 거절', '0'
+    if a.key == 'result' and not x.event and 'Rsp' in x.name and 'result' not in notes.get(x.name, {'args': {}})['args']: return '', '0 받아들임, 4 받아들였고 나중에 끝남, 그 밖은 거절' if x.name.startswith('CMSRsp') and 'Tag' not in x.name else '0 받아들임, 그 밖은 거절', '0'
     for k in (x.name, groups[x.group][0], '공통'):
         r = notes.get(k, {'args': {}})['args'].get(a.key)
         if r: break
@@ -170,6 +170,7 @@ HELPERS = """## 값 넣고 읽기
 | F8 | `SetFloat8Item(nObjectId, pValues, nCount)` | `GetFloat8Item(nObjectId, pValues, &nCount, nSize)` | double |
 
 - `pValues`는 배열, `nCount`는 넣거나 읽은 개수, `nSize`는 `pValues`에 담을 수 있는 개수입니다. 몇 개가 올지 모르면 `GetCurrentItemInfo`로 먼저 봅니다.
+- `GetAsciiItem`은 넘치면 `nSize`자까지만 담고 0을 돌려줍니다. 꽉 차면 끝에 0(NULL)이 붙지 않으므로 `nLength`만큼만 씁니다. 길이를 모르면 `GetStringItem`을 씁니다.
 - 다 쓴 메시지는 `CloseObject(nObjectId)`로 닫습니다. 보낸 메시지는 저절로 닫힙니다.
 
 **요청 예시**
