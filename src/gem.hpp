@@ -53,7 +53,11 @@ public:
 
     // ---- 장비 프로그램이 부르는 기능. 틀린 값이면 Error, 서버와의 통신 실패는 RequestError ----
     Json status(); Control control(); bool online(); int port();
-    void goOnline(); void goOffline(); void setRemote(bool remote);
+    void goOnline(); void goOffline(); void goHostOffline(); void setRemote(bool remote);
+    void useNetwork(bool on); bool networkOn() const { return network; }       // 통신을 켜고 끈다. 끄면 서버와 연결을 끊고, 다시 켤 때까지 연결하지 않는다. start 전에 꺼 두면 꺼진 채로 시작한다. 켤 때 포트를 열 수 없으면 Error
+    void changeNetwork(const std::function<void(Config&)>& edit);              // 통신을 꺼 둔 동안에 주소와 시간 설정을 바꾼다. HSMS만 된다
+    Json describe();                                                           // 정의된 변수, 상수, 이벤트, 알람의 목록
+    int switchEvents(std::vector<int64> ids, bool on); int switchAlarms(std::vector<int64> ids, bool on); // 서버로 보고할지. 번호가 없으면 전체, 모르는 번호가 있으면 아무것도 바꾸지 않고 1
     void setValue(int64 id, const Val& v); Item getValue(int64 id);
     bool sendEvent(int64 ceid, const Values& v);                               // 값은 부르는 순간의 것으로 고정된다. 서버가 켜지 않은 이벤트는 보내지 않고 false
     bool setAlarm(int64 id, bool on, const std::string* text = 0);             // 상태가 바뀔 때만 보고한다
@@ -66,9 +70,11 @@ public:
     void hold(); void release();                                               // 서버 요청을 처리하면서 난 이벤트는 답을 보낸 뒤에 나가게 한다. 그동안 난 다른 이벤트도 순서대로 뒤에 붙는다
     void replyTo(const Message& m, const Item& body) { link->reply(m, m.function + 1, body); } void refuse(const Message& m) { link->reply(m, 0, Item()); }
     void askProgram(const std::string& what, const Json& data, const std::function<void(int, HostRequest&)>& answer); // 답이 없거나 접속한 프로그램이 없으면 코드 2
+    bool asks(const Message& m) const; void askFirst(const Message& m, const std::string& what, const Json& data, const std::function<void(int, HostRequest&)>& next); // 설정의 askFirst에 있는 메시지면 물어보고, 아니면 바로 코드 0으로 이어서 한다
     void notify(const std::string& what, const Json& d); void say(const std::string& s) { log.write(s); }
     std::string clockText(); bool hasEvent(int64 id) const { return evs.count(id) != 0; } Item idItem(int64 id) const { return Item::make(cfg->idFmt, Json(id)); } void saveNow(); bool recipeExists(const std::string& n);
     static std::string ascii(const std::string& s);                            // 오류 설명용: 영문 80자까지
+    static bool nameOk(const std::string& n);                                  // 파일 이름으로 써도 되는지. 서버가 보낸 이름으로 다른 폴더에 쓰지 못하게 한다
 
 private:
     struct Outgoing { int s = 0, f = 0; Item body; bool unload = false; std::string what; };
@@ -76,7 +82,7 @@ private:
     const std::shared_ptr<Config> cfg; FileLog& log; Threads& threads; Timers timers{ threads }; std::shared_ptr<SecsLink> link; const std::string stateFile;
     std::map<int64, const VarDef*> vars; std::map<int64, const EcDef*> ecs; std::map<int64, const EventDef*> evs; std::map<int64, const AlarmDef*> als;
     std::unordered_map<int64, Item> values; std::set<int64> alarmSet, evOn, alOn; Queue<Outgoing> outbox{ 20000 }; Workers replies{ threads, 2, 20000 }, reports{ threads, 2, 1000 }; std::unique_ptr<Spool> spool; int64 spoolTotal = 0; std::string spoolStart, spoolFull; std::map<std::string, std::shared_ptr<Trace> > traces;
-    Control state, previous = (Control)0; std::atomic<bool> communicating{ false }, commPending{ false }, stopping{ false }; std::atomic<int> commEpoch{ 0 }; std::uint32_t dataId = 0; std::atomic<int64> clockOffset{ 0 }, settleDue{ 0 }; std::atomic<int64> dropped{ 0 }; std::atomic<int64> queued{ 0 }, handled{ 0 }; Signal stopped; std::mutex kickLock; std::condition_variable kicked; bool kick = false;
+    Control state, previous = (Control)0; std::atomic<bool> communicating{ false }, commPending{ false }, stopping{ false }, network{ true }; std::atomic<int> commEpoch{ 0 }; std::uint32_t dataId = 0; std::atomic<int64> clockOffset{ 0 }, settleDue{ 0 }; std::atomic<int64> dropped{ 0 }; std::atomic<int64> queued{ 0 }, handled{ 0 }; Signal stopped; std::mutex kickLock; std::condition_variable kicked; bool kick = false;
     std::vector<Outgoing> held; int holds = 0; std::map<std::pair<int64, int>, int> zones; // zones: 0 모름, 1 위, 2 아래
 
     bool hasVar(int64 id) const { return vars.count(id) || ecs.count(id); } int64 nowTicks() const { return localTicks() + clockOffset; } int64 nextId() { return ++dataId; }
@@ -84,7 +90,7 @@ private:
     void fireBuiltin(const std::string& b); std::vector<Item> reportItems(int64 ceid, const std::map<int64, Item>* dv); Item reportValues(int64 r, const std::map<int64, Item>* dv);
     Item alarmItem(const AlarmDef& a, bool on, const std::string* text = 0); bool queue(int s, int f, const Item& body, const std::string& what); bool enqueue(const Outgoing& o); bool spoolable(int s, int f); void sendLoop(); bool keep(const Outgoing& o); void unload(); bool granted(int s, int f, const Item& body);
     void onPrimary(const Message& m); bool answerFor(const Message& m, int sf, Item& r); void s1f17(const Message& m); Item eventNames(const Item& b); void save();
-    int defineReports(const Item& b); int linkEvents(const Item& b); int enableEvents(const Item& b); int enableAlarms(const Item& b); Item ecName(int64 i); int setConstants(const Item& b);
+    int defineReports(const Item& b); int linkEvents(const Item& b); int enableEvents(const Item& b); int enableAlarms(const Item& b); Item ecName(int64 i); int readConstants(const Item& b, std::map<int64, Item>& set); void applyConstants(const std::map<int64, Item>& set); void tellSpool(int unloading, bool failed = false);
     void remoteCommand(const Message& m, const Item& name, const Item& pars); void ask(const HostRequestP& q, const std::function<void(int, const Item&)>& answer); int setClock(const std::string& s); void s6f23(const Message& m); Item setSpool(const Item& b);
     int startTrace(const Item& b); void sample(const std::string& key, const std::shared_ptr<Trace>& t); void stopTraces();
     Item setLimits(const Item& b); void startZones(); void checkLimits(int64 id, const Item& now); Item limitList(const Item& b);

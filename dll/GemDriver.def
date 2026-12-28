@@ -19,3 +19,6 @@ EXPORTS
     gem_json_count
     gem_json_call
     gem_free
+    xgem_create
+    xgem_call
+    xgem_destroy

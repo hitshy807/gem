@@ -49,6 +49,10 @@ Json Api::quick(const std::string& cmd, const Json& d)
     if (cmd == "offline") { gem.goOffline(); return Json(); }
     if (cmd == "remote") { gem.setRemote(true); return Json(); }
     if (cmd == "local") { gem.setRemote(false); return Json(); }
+    if (cmd == "hostOffline") { gem.goHostOffline(); return Json(); }
+    if (cmd == "network") { gem.useNetwork(get(d, "on").truth()); return Json(); }                                                    // 통신을 켜고 끈다
+    if (cmd == "describe") return gem.describe();
+    if (cmd == "eventEnable" || cmd == "alarmEnable") { std::vector<int64> ids; if (const Json* l = d.find("ids")) for (const auto& x : l->items()) ids.push_back(x.integer()); const bool on = get(d, "on").truth(); if ((cmd[0] == 'e' ? gem.switchEvents(ids, on) : gem.switchAlarms(ids, on)) != 0) throw Error("없는 번호가 있음"); return Json(); }
     if (cmd == "recipes") return gem.recipeNames();
     if (cmd == "reply")
     {

@@ -26,6 +26,18 @@ C++17로 만들었고, 따로 설치할 것이 없습니다. 장비 제어 프�
 | 기본 GEM | `config\gem_config.json` |
 | GEM300 (300mm 웨이퍼 장비) | `config\gem_config_gem300.json` (`gem300.enabled`가 `true`) |
 
+## XGEM을 쓰던 프로그램이라면
+
+XGEM과 이름과 인자 순서가 같은 함수 195개, 이벤트 120개가 있습니다. 쓰던 코드를 거의 그대로 쓸 수 있습니다. 바꾸는 방법은 [`xgem\사용설명서.html`](xgem/사용설명서.html)에 있습니다(내려받아 브라우저로 엽니다).
+
+| 언어 | 넣을 파일 | 바꿀 코드 | 예제 |
+|---|---|---|---|
+| C# | `XGemNet.dll` 참조, `GemDriver.dll` | `using GEM_XGem300Pro;`를 `using GEM_XGem;`과 `using XGem300ProNet = GEM_XGem.XGemNet;`으로 | `xgem\sample\SampleCs.cs` |
+| VB.NET | 위와 같음 | 위와 같은 두 줄을 `Imports`로 | `xgem\sample\SampleVb.vb` |
+| VC++ (MFC) | `xgem\XGem.h`, `GemDriver.dll` | `ON_EVENT` 줄을 `m_XGem.이벤트이름(this, &클래스::함수);`로 | `xgem\sample\SampleMfc.cpp` |
+
+변수, 이벤트, 알람 번호는 `gem_config.json`에 새로 적어야 합니다. 아래 내용은 XGEM 이름을 쓰지 않고 우리 함수로 붙일 때의 설명입니다.
+
 ## 빌드와 실행
 
 1. `build.cmd all`을 실행하면 `bin\GemDriver.exe`(64비트), `bin\x64\GemDriver.dll`, `bin\x86\GemDriver.dll`이 생깁니다. exe도 32비트로 만들려면 `build.cmd x86`입니다. Visual Studio 2019 이상의 C++ 도구가 필요하고, 만들어진 파일은 다른 PC에 복사만 하면 됩니다.
@@ -47,7 +59,7 @@ C++17로 만들었고, 따로 설치할 것이 없습니다. 장비 제어 프�
 - **`hello` 알림이 오면 변수 값과 놓여 있는 캐리어를 알려 주세요.** 시작했을 때와 다시 연결됐을 때 옵니다. 드라이버가 새로 켜지면 변수 값, 알람 상태, 캐리어와 잡 목록은 비어 있고, 서버가 정한 보고 설정은 남아 있습니다.
 - exe 방식은 `GemDriver.exe`가 꺼졌다 켜져도 자동으로 다시 붙습니다. 끊긴 동안 부른 함수는 오류를 돌려주므로 반환값을 확인하세요.
 - C와 C++의 알림은 별도 스레드에서 옵니다. 화면을 바꿀 때는 `PostMessage`로 넘기세요. C#은 화면 스레드에서 `Start`를 부르면 화면 스레드로 옵니다.
-- 예제 빌드는 `build.cmd all` 다음에 `build_samples.cmd x64` 또는 `x86`입니다. C++와 C# 예제는 뒤에 포트를 주면 exe 방식, 설정 파일을 주면 DLL 방식으로 돕니다. C는 `sample_c.exe`와 `sample_c_dll.exe`로 나뉩니다.
+- 예제 빌드는 `build.cmd all` 다음에 `build_samples.cmd x64` 또는 `x86`입니다. MFC 예제는 Visual Studio에 MFC가 설치되어 있을 때만 만들어집니다. C++와 C# 예제는 뒤에 포트를 주면 exe 방식, 설정 파일을 주면 DLL 방식으로 돕니다. C는 `sample_c.exe`와 `sample_c_dll.exe`로 나뉩니다.
 
 그 밖의 언어는 한 줄에 JSON 하나씩 주고받으면 됩니다. DLL 방식은 `gem_start`, `gem_json_call`, `gem_free`, `gem_close` 네 함수(cdecl, UTF-8)로, exe 방식은 127.0.0.1:5100에 접속해서 합니다.
 
@@ -59,7 +71,8 @@ C++17로 만들었고, 따로 설치할 것이 없습니다. 장비 제어 프�
 {"id":5,"cmd":"send","s":1,"f":1,"body":null}                    직접 메시지 보내기
 {"id":6,"cmd":"send","sml":"S1F3 W <L <U4 4>>."}                SML로 쓰기. 답도 SML로 옴
 {"id":7,"cmd":"constant","ecid":5001,"value":60}                 장비 화면에서 설정값을 바꿨을 때
-status, get, online, offline, remote, local, terminal
+status, get, online, offline, hostOffline, remote, local, terminal
+network{on}, eventEnable{ids,on}, alarmEnable{ids,on}, describe   통신 켜고 끄기, 보고 켜고 끄기, 설정 전체 읽기
 recipes, recipeUpload, recipeRequest, recipeSave, recipeChanged  레시피
 lotInfo, mapDownload, mapUpload                                  스트립 정보·맵 (S14F1/F3, 형식은 고객사마다 다름)
 ```
@@ -111,6 +124,7 @@ lotInfo, mapDownload, mapUpload                                  스트립 정�
 | `listOrder` | 잡의 실행 순서(`ProcessOrderMgmt`)에서 "적힌 순서대로"를 뜻하는 번호. 기본 3 |
 | `confirmJobs`, `checkRecipe` | 잡을 받기 전에 장비 프로그램에 물어볼지, 레시피가 없으면 거절할지 |
 | `acceptInLocal` | Local 상태에서도 서버의 작업 요청을 받을지 |
+| `programSelects`, `programStarts` | 다음에 할 컨트롤 잡을 장비 프로그램이 고를지, 처리 시작을 장비 프로그램이 알려야 처리 중으로 바꿀지. XGEM 이름의 함수를 쓰면 저절로 켜짐 |
 
 ## 꼭 알아둘 설정
 
@@ -124,13 +138,16 @@ lotInfo, mapDownload, mapUpload                                  스트립 정�
 | 변수와 이벤트의 `builtin` | 드라이버가 값을 채우는 변수(시계, 제어 상태, 켠 이벤트, 저장 개수 등)와 스스로 내는 이벤트. 이름은 기본 설정 파일에 모두 들어 있음 |
 | 변수의 `limitMin`, `limitMax`, `limitEvent` | 서버가 한계값 감시(S2F45)를 걸 수 있는 변수와, 넘었을 때 보낼 이벤트 |
 | `passthrough` | 장비 프로그램이 직접 답할 메시지. 예: `["S7F19"]` |
+| `askFirst` | 실행하기 전에 장비 프로그램에 물어볼 서버 요청. 예: `["S1F15","S2F15"]`. 답하지 않으면 거절 |
+| `hostReplySeconds` | 장비 프로그램의 답을 기다리는 시간. 기본 20초 |
+| `xgem` | XGEM과 이름이 같은 함수에만 쓰이는 설정. `xgem\사용설명서.html`의 3번 |
 
 ## 지원 범위
 
 | 구분 | 서버가 보낼 수 있는 메시지 |
 |---|---|
 | 기본 | S1F1/3/11/13/15/17/21/23, S2F13/15/17/23/25/29/31/33/35/37/39/41/43/45/47/49, S5F3/5/7, S6F15/19/23, S7F1/3/5/17/19/23/25, S10F3/5 |
-| GEM300 | S3F15/17/19/25/27/29/31, S14F1/9/19, S16F1/5/11/15/17/19/21/23/25/27 |
+| GEM300 | S3F15/17/19/25/27/29/31, S14F1/9/11/19, S16F1/5/11/15/17/19/21/23/25/27/29 |
 
 S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취소(`CancelSubstrate`), 기판 정보 고치기(`UpdateSubstrateObject`)입니다.
 
@@ -146,7 +163,7 @@ S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취
 
 ## 시험
 
-`test\run_all.cmd`가 이 폴더만으로 되는 시험을 `GemDriver.exe`, 64비트 DLL, 32비트 DLL 순서로 모두 돌립니다(약 13분). 결과 원본은 `test\results_20261224`에 있습니다. 시간을 재는 시험이 있으므로 PC가 한가할 때 돌리세요.
+`test\run_all.cmd`가 이 폴더만으로 되는 시험을 `GemDriver.exe`, 64비트 DLL, 32비트 DLL 순서로 모두 돌립니다(약 16분). 결과 원본은 `test\results_20261228`에 있습니다. 시간을 재는 시험이 있으므로 PC가 한가할 때 돌리세요.
 
 시험 프로그램은 드라이버를 실제로 띄워 놓고 고객사 서버와 장비 프로그램 역할을 합니다. 서버 역할의 통신 코드(`test\peer`)는 C#으로 따로 만든 것입니다. 드라이버와 시험이 같은 코드를 쓰면 같은 실수를 서로 눈감아 주기 때문입니다.
 
@@ -162,6 +179,8 @@ S14F19로 되는 일은 기판 번호 확인(`ProceedWithSubstrate`), 기판 취
 | `fuzz` | 엉터리 메시지와 명령을 쏟아부어 죽거나 멈추는지 봄 | 5 |
 | `soak` | 연속 운전 40초. `test\run_soak.cmd 72`는 72시간 | 6 |
 | `bin\x64\GemDllTest.exe` | DLL 켜고 끄기: 남은 보고 저장, 막힌 통신, 콜백, 잘못 쓴 경우, 강제 종료 | 74 |
+| `bin\x64\GemXgemTest.exe` | XGEM과 이름이 같은 함수와 이벤트(C++), 예제 4개와 대화, 무작위 호출 | 309 |
+| `bin\x64\xgem_net_test.exe` | 위와 같음(C#) | 28 |
 | `codeclog`, `replay` | 실제 통신 로그 재생. 로그, 그 설정, 재생 결과는 고객사 정보라 저장소에 없음 | 1, 19 |
 
 `GemTest.exe`는 보통 exe를 시험합니다. `set GEMTEST_DRIVER=x64\GemDllHost.exe`를 먼저 치면 같은 시험을 DLL로 합니다. exe에만 있는 3개(`more`)는 빠집니다.

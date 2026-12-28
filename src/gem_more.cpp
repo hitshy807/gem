@@ -108,7 +108,7 @@ bool Equipment::requestRecipe(const std::string& pp, bool formatted)
 // ---------------- 장비 쪽에서 바꾼 상수 ----------------
 void Equipment::changeConstant(int64 id, const Json& v)
 {
-    auto e = ecs.find(id); if (e == ecs.end()) throw Error("상수 " + str(id) + " 없음"); if (setConstants(Item::L(Item::L(idItem(id), Item::make(e->second->fmt, v)))) != 0) throw Error("허용 범위를 벗어난 값");
+    auto e = ecs.find(id); if (e == ecs.end()) throw Error("상수 " + str(id) + " 없음"); std::map<int64, Item> set; if (readConstants(Item::L(Item::L(idItem(id), Item::make(e->second->fmt, v))), set) != 0) throw Error("허용 범위를 벗어난 값"); applyConstants(set);
     Values d; for (const auto& x : cfg->variables) if (x.builtin == "changedConstant") d.push_back({ x.id, Val(id) }); for (const auto& x : cfg->events) if (x.builtin == "constantChanged") sendEvent(x.id, d);
 }
 

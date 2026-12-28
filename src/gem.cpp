@@ -7,6 +7,8 @@ static bool isOnline(Control c) { return (int)c >= 4; }
 static std::vector<int64> list(const std::set<int64>& s) { return std::vector<int64>(s.begin(), s.end()); }
 static bool contains(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
 
+static HsmsSettings hsms(const Config& c) { HsmsSettings s; s.active = c.mode == "active"; s.ip = c.ip; s.port = c.port; s.deviceId = c.deviceId; s.checkDeviceId = c.checkDeviceId; s.t3 = c.t3 * 1000; s.t5 = c.t5 * 1000; s.t6 = c.t6 * 1000; s.t7 = c.t7 * 1000; s.t8 = c.t8 * 1000; s.linktest = c.linktest * 1000; return s; }
+
 Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l, Threads& t) : cfg(c), log(l), threads(t), stateFile(combine(c->dataDir, "state.json"))
 {
     makeFolders(c->dataDir); makeFolders(c->recipeDir); auto say = [this](const std::string& s) { log.write(s); };
@@ -20,7 +22,7 @@ Equipment::Equipment(const std::shared_ptr<Config>& c, FileLog& l, Threads& t) :
     spool.reset(new Spool(combine(c->dataDir, "spool.dat"), c->spoolMax, c->spoolOverwrite, say)); spoolTotal = spool->count(); state = c->initialControl == "offline" ? Control::EquipmentOffline : Control::AttemptOnline;
     if (c->gem300.enabled) g300.reset(new Gem300(*this, *c)); startZones();
     if (c->transport == "secs1") { SecsISettings s; s.port = c->comPort; s.baud = c->baud; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t1 = c->t1Ms; s.t2 = (int)(c->t2 * 1000); s.t3 = c->t3 * 1000; s.t4 = c->t4 * 1000; s.retry = c->retry; link = makeSecsI(s, threads); }
-    else { HsmsSettings s; s.active = c->mode == "active"; s.ip = c->ip; s.port = c->port; s.deviceId = c->deviceId; s.checkDeviceId = c->checkDeviceId; s.t3 = c->t3 * 1000; s.t5 = c->t5 * 1000; s.t6 = c->t6 * 1000; s.t7 = c->t7 * 1000; s.t8 = c->t8 * 1000; s.linktest = c->linktest * 1000; link = makeHsms(s, threads); }
+    else link = makeHsms(hsms(*c), threads);
     link->onLog = say; link->onState = [this](LinkState s, const std::string& why) { onLink(s, why); }; link->onPrimary = [this](const Message& m) { onPrimary(m); };
     link->onTraffic = [this](const char* d, const Message& m) { std::string s = std::string(d) + " " + m.name() + (m.wait ? " W" : "") + " sys=" + str(m.system); if (m.body) { s += "\r\n" + m.body.toSml(cfg->logMaxLines); s.resize(s.size() - 2); } log.write(s); };
 }
@@ -34,7 +36,7 @@ bool Equipment::online() { return isOnline(control()); }
 int Equipment::port() { return link->boundPort(); }
 Json Equipment::status()
 {
-    Lock l(sync); return Json::object({ { "link", nameOf(link->state()) }, { "port", link->boundPort() }, { "communicating", communicating.load() }, { "control", nameOf(state) }, { "controlCode", (int)state }, { "spooled", spool->count() }, { "queued", (int)(outbox.size() + held.size()) }, { "dropped", dropped.load() }, { "eventsEnabled", list(evOn) }, { "alarmsSet", list(alarmSet) } });
+    Lock l(sync); return Json::object({ { "link", nameOf(link->state()) }, { "port", link->boundPort() }, { "network", network.load() }, { "communicating", communicating.load() }, { "control", nameOf(state) }, { "controlCode", (int)state }, { "spooled", spool->count() }, { "queued", (int)(outbox.size() + held.size()) }, { "dropped", dropped.load() }, { "eventsEnabled", list(evOn) }, { "alarmsSet", list(alarmSet) } });
 }
 void Equipment::notify(const std::string& what, const Json& d) { if (onNotify) try { onNotify(what, d); } catch (const std::exception& e) { log.write(std::string("알림 오류: ") + e.what()); } }
 void Equipment::kickComm() { { std::lock_guard<std::mutex> l(kickLock); kick = true; } kicked.notify_all(); }
@@ -83,6 +85,16 @@ void Equipment::setControl(Control s)
 void Equipment::enterOnline() { setControl(onlineState()); if (online() && control() != onlineState()) setControl(onlineState()); }
 void Equipment::goOnline() { if (online()) return; settleDue = monotonicMs() + 2000; setControl(Control::AttemptOnline); kickComm(); }
 void Equipment::goOffline() { setControl(Control::EquipmentOffline); }
+void Equipment::goHostOffline() { setControl(Control::HostOffline); }
+void Equipment::useNetwork(bool on) { if (on == network) return; link->enable(on); network = on; log.write(on ? "통신 켬" : "통신 끔"); }
+void Equipment::changeNetwork(const std::function<void(Config&)>& edit) { if (cfg->transport != "hsms") throw Error("이더넷(HSMS)일 때만 바꿀 수 있습니다"); if (network) throw Error("통신을 끈 뒤에 바꿀 수 있습니다"); Lock l(sync); edit(*cfg); link->change(hsms(*cfg)); }
+Json Equipment::describe()
+{
+    Lock l(sync); Json v = Json::array(), c = v, e = v, a = v; auto val = [this](int64 id) { const Item i = values[id]; return i ? i.isList() ? i.toJson() : Json(i.text()) : Json(); };
+    for (const auto& x : vars) v.add(Json::object({ { "id", x.first }, { "name", x.second->name }, { "type", x.second->type }, { "unit", x.second->unit }, { "min", x.second->limitMin }, { "max", x.second->limitMax } }));
+    for (const auto& x : ecs) c.add(Json::object({ { "id", x.first }, { "name", x.second->name }, { "type", x.second->type }, { "unit", x.second->unit }, { "min", x.second->min }, { "max", x.second->max }, { "default", x.second->value }, { "value", val(x.first) } }));
+    for (const auto& x : evs) e.add(Json::object({ { "id", x.first }, { "name", x.second->name }, { "enabled", evOn.count(x.first) != 0 } })); for (const auto& x : als) a.add(Json::object({ { "id", x.first }, { "text", x.second->text }, { "category", x.second->category }, { "enabled", alOn.count(x.first) != 0 }, { "on", alarmSet.count(x.first) != 0 } })); return Json::object({ { "variables", v }, { "constants", c }, { "events", e }, { "alarms", a } });
+}
 void Equipment::setRemote(bool remote) { { Lock l(sync); cfg->onlineMode = remote ? "remote" : "local"; } if (online()) setControl(remote ? Control::OnlineRemote : Control::OnlineLocal); }
 
 // ---------------- 변수 ----------------
@@ -151,15 +163,21 @@ void Equipment::sendLoop()
 bool Equipment::keep(const Outgoing& o) // 저장했으면 true
 {
     const bool wanted = spoolable(o.s, o.f); if (wanted) { Lock l(sync); if (spool->count() == 0) { spoolTotal = 0; spoolStart = clockText(); spoolFull = ""; } spoolTotal++; if (spoolFull.empty() && spool->count() + 1 >= cfg->spoolMax) spoolFull = clockText(); } // 저장이 시작된 뒤 저장하려 한 개수, 시작한 시각, 가득 찬 시각
-    if (wanted && spool->add(o.s, o.f, Item::encode(o.body), !stopping)) { log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return true; } dropped++; log.write(o.what + (stopping ? " 버림: 보내기 전에 끝냄" : " 버림: 서버와 연결되지 않음")); notify("dropped", Json::object({ { "what", o.what } })); return false;
+    if (wanted && spool->add(o.s, o.f, Item::encode(o.body), !stopping)) { if (spool->count() == 1 || spool->count() == cfg->spoolMax) tellSpool(0); log.write(o.what + " 저장(재전송 대기 " + str(spool->count()) + "건)"); return true; } dropped++; log.write(o.what + (stopping ? " 버림: 보내기 전에 끝냄" : " 버림: 서버와 연결되지 않음")); notify("dropped", Json::object({ { "what", o.what } })); return false;
+}
+/// 저장 상태가 바뀐 것을 장비 프로그램에 알린다. unloading: 0 아님, 1 보내는 중, 2 지움
+void Equipment::tellSpool(int unloading, bool failed)
+{
+    Json j; { Lock l(sync); const int n = spool->count(); j = Json::object({ { "active", n > 0 }, { "full", n >= cfg->spoolMax }, { "unloading", unloading }, { "count", n }, { "total", spoolTotal }, { "fullTime", spoolFull }, { "maxTransmit", cfg->spoolMaxTransmit }, { "failed", failed } }); } notify("spool", j);
 }
 void Equipment::unload()
 {
-    int n = 0;
+    int n = 0; bool failed = false; if (spool->count() > 0) tellSpool(1);
     while (spool->count() > 0 && communicating && !stopping && (cfg->spoolMaxTransmit <= 0 || n < cfg->spoolMaxTransmit))
     {
-        int s, f; std::string b; if (!spool->peek(s, f, b)) break; try { link->request(s, f, Item::decode(b)); } catch (const RequestError& e) { noReply(e); if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); break; } } spool->pop(); n++;
+        int s, f; std::string b; if (!spool->peek(s, f, b)) break; try { link->request(s, f, Item::decode(b)); } catch (const RequestError& e) { noReply(e); if (e.kind != Fail::Aborted && e.kind != Fail::Rejected) { log.write(std::string("재전송 중단: ") + e.what()); failed = true; break; } } spool->pop(); n++;
     }
+    tellSpool(0, failed);
     log.write("재전송 " + str(n) + "건, 남은 저장 " + str(spool->count()) + "건");
 }
 /// 장비가 서버에 직접 요청(스트립 맵 등). 온라인일 때만 가능.
@@ -194,11 +212,15 @@ bool Equipment::answerFor(const Message& m, int sf, Item& r)
         case 1001: r = Item::L(Item::A(cfg->model), Item::A(cfg->softwareRevision)); return true;
         case 1003: r = each(idsOrAll(b, vars), [this](int64 i) { return vars.count(i) ? getValue(i) : Item::L(); }); return true;
         case 1011: case 1021: r = each(idsOrAll(b, vars), named); return true;
-        case 1015: link->reply(m, 16, Item::B(0)); setControl(Control::HostOffline); return false;
+        case 1015: askFirst(m, "offlineRequest", Json::object({ { "from", (int)control() }, { "to", (int)Control::HostOffline } }), [this, m](int code, HostRequest&) { link->reply(m, 16, Item::B(code == 0 ? 0 : 1)); if (code == 0) setControl(Control::HostOffline); }); return false;
         case 1017: s1f17(m); return false;
         case 1023: r = eventNames(b); return true;
         case 2013: r = each(idsOrAll(b, ecs), [this](int64 i) { return ecs.count(i) ? getValue(i) : Item::L(); }); return true;
-        case 2015: r = Item::B(setConstants(b)); return true;
+        case 2015:
+        {
+            std::map<int64, Item> set; const int bad = readConstants(b, set); if (bad != 0) { r = Item::B(bad); return true; } Json v = Json::array(); for (const auto& x : set) v.add(Json::object({ { "id", x.first }, { "value", x.second.isList() ? x.second.toJson() : Json(x.second.text()) } }));
+            askFirst(m, "constantRequest", Json::object({ { "values", v } }), [this, m, set](int code, HostRequest&) { if (code == 0) applyConstants(set); replyTo(m, Item::B(code)); }); return false;
+        }
         case 2017: r = Item::A(clockText()); return true;
         case 2023: r = Item::B(startTrace(b)); return true;
         case 2025: r = b ? b : Item::B(""); return true;
@@ -228,7 +250,7 @@ bool Equipment::answerFor(const Message& m, int sf, Item& r)
         case 7025: r = loadFormatted(b.text()); return true;
         case 10003: case 10005: // 답 2 = 표시할 곳이 없음
         {
-            b.needList(2); Json lines = Json::array(); if (sf == 10003) lines.add(b[1].text()); else for (const auto& x : b[1].needList().items()) lines.add(x.text()); notify("terminal", Json::object({ { "tid", b[0].integer() }, { "text", lines } })); r = Item::B(hasProgram() ? 0 : 2); return true;
+            b.needList(2); Json lines = Json::array(); if (sf == 10003) lines.add(b[1].text()); else for (const auto& x : b[1].needList().items()) lines.add(x.text()); notify("terminal", Json::object({ { "tid", b[0].integer() }, { "text", lines }, { "multi", sf == 10005 } })); r = Item::B(hasProgram() ? 0 : 2); return true;
         }
         default: { const int s = m.stream; link->sendErrorFor(m, s == 1 || s == 2 || s == 5 || s == 6 || s == 7 || s == 10 || (g300 && (s == 3 || s == 14 || s == 16)) ? 5 : 3); return false; }
     }
@@ -236,7 +258,7 @@ bool Equipment::answerFor(const Message& m, int sf, Item& r)
 void Equipment::s1f17(const Message& m)
 {
     const Control c = control(); if (isOnline(c)) { link->reply(m, 18, Item::B(2)); return; } if (c != Control::HostOffline) { link->reply(m, 18, Item::B(1)); return; } // 작업자가 오프라인으로 둔 상태는 서버가 바꿀 수 없다
-    link->reply(m, 18, Item::B(0)); enterOnline();
+    askFirst(m, "onlineRequest", Json::object({ { "from", (int)c }, { "to", (int)onlineState() } }), [this, m](int code, HostRequest&) { const bool ok = code == 0 && control() == Control::HostOffline; link->reply(m, 18, Item::B(ok ? 0 : 1)); if (ok) enterOnline(); });
 }
 Item Equipment::eventNames(const Item& b)
 {
@@ -261,26 +283,30 @@ int Equipment::linkEvents(const Item& b)
 }
 int Equipment::enableEvents(const Item& b)
 {
-    b.needList(2); const bool on = b[0].integer() != 0; std::vector<int64> ids; for (const auto& x : b[1].needList().items()) ids.push_back(x.integer()); Lock l(sync); for (int64 i : ids) if (!evs.count(i)) return 1; if (ids.empty()) ids = idsOrAll(Item(), evs); for (int64 i : ids) if (on) evOn.insert(i); else evOn.erase(i); save(); return 0;
+    b.needList(2); const bool on = b[0].integer() != 0; std::vector<int64> ids; for (const auto& x : b[1].needList().items()) ids.push_back(x.integer()); return switchEvents(ids, on);
 }
+int Equipment::switchEvents(std::vector<int64> ids, bool on) { Lock l(sync); for (int64 i : ids) if (!evs.count(i)) return 1; if (ids.empty()) ids = idsOrAll(Item(), evs); for (int64 i : ids) if (on) evOn.insert(i); else evOn.erase(i); save(); return 0; }
 int Equipment::enableAlarms(const Item& b)
 {
-    b.needList(2); const bool on = (b[0].integer() & 0x80) != 0; std::vector<int64> ids = b[1].isList() ? numbers(b[1]) : many(b[1]); // 번호가 비어 있으면 전체 알람
-    Lock l(sync); for (int64 i : ids) if (!als.count(i)) return 1; if (ids.empty()) ids = idsOrAll(Item(), als); for (int64 i : ids) if (on) alOn.insert(i); else alOn.erase(i); saved.alarmsInitialized = true; save(); return 0;
+    b.needList(2); const bool on = (b[0].integer() & 0x80) != 0; return switchAlarms(b[1].isList() ? numbers(b[1]) : many(b[1]), on);
 }
+int Equipment::switchAlarms(std::vector<int64> ids, bool on) { Lock l(sync); for (int64 i : ids) if (!als.count(i)) return 1; if (ids.empty()) ids = idsOrAll(Item(), als); for (int64 i : ids) if (on) alOn.insert(i); else alOn.erase(i); saved.alarmsInitialized = true; save(); return 0; }
 Item Equipment::ecName(int64 i)
 {
     auto e = ecs.find(i); if (e == ecs.end()) return Item::L(idItem(i), Item::A(""), Item::A(""), Item::A(""), Item::A(""), Item::A("")); const EcDef& d = *e->second; auto v = [&d](const Json& x) { return x ? Item::make(d.fmt, x) : Item::A(""); }; return Item::L(idItem(i), Item::A(d.name), v(d.min), v(d.max), v(d.value), Item::A(d.unit));
 }
-int Equipment::setConstants(const Item& b)
+int Equipment::readConstants(const Item& b, std::map<int64, Item>& set) // 0 맞음, 1 없는 번호, 3 허용 범위를 벗어난 값
 {
-    std::map<int64, Item> set;
     for (const auto& x : b.needList().items())
     {
         x.needList(2); auto e = ecs.find(x[0].integer()); if (e == ecs.end()) return 1; const EcDef& d = *e->second; const Item& given = x[1]; Item v;
         try { v = given.type() == d.fmt ? given : d.fmt == Fmt::A ? Item::A(given.text()) : Item::make(d.fmt, given.type() == Fmt::A ? Json(given.text()) : given.value(0)); if (!isText(d.fmt) && d.fmt != Fmt::L && d.fmt != Fmt::BL) { if (v.count() != 1) return 3; const double n = v.real(); if ((d.min && n < d.min.real()) || (d.max && n > d.max.real())) return 3; } } catch (const FormatError&) { return 3; } set[d.id] = v;
     }
-    { Lock l(sync); for (const auto& kv : set) { values[kv.first] = kv.second; saved.constants[kv.first] = Item::encode(kv.second); } save(); } for (const auto& kv : set) notify("constant", Json::object({ { "id", kv.first }, { "value", kv.second.toJson() } })); return 0;
+    return 0;
+}
+void Equipment::applyConstants(const std::map<int64, Item>& set)
+{
+    { Lock l(sync); for (const auto& kv : set) { values[kv.first] = kv.second; saved.constants[kv.first] = Item::encode(kv.second); } save(); } for (const auto& kv : set) notify("constant", Json::object({ { "id", kv.first }, { "value", kv.second.toJson() } }));
 }
 
 // ---------------- 원격 명령 ----------------
@@ -296,6 +322,8 @@ void Equipment::ask(const HostRequestP& q, const std::function<void(int, const I
     q->timers = &timers; q->timer = timers.add(cfg->hostReplySeconds * 1000LL, 0, [this, q] { replies.run([this, q] { try { if (q->reply(2)) log.write(q->name + ": 장비 프로그램이 답하지 않아 거절로 응답"); } catch (const std::exception& e) { log.write(std::string("응답 오류: ") + e.what()); } }); }); // 응답 전송이 늦어져도 다른 시간 재기를 막지 않도록 따로 보낸다
     try { onHostRequest(q); } catch (const std::exception& e) { log.write(std::string("명령 전달 오류: ") + e.what()); q->reply(2); }
 }
+bool Equipment::asks(const Message& m) const { return contains(cfg->askFirst, m.name()); }
+void Equipment::askFirst(const Message& m, const std::string& what, const Json& data, const std::function<void(int, HostRequest&)>& next) { if (asks(m)) askProgram(what, data, next); else { HostRequest none; next(0, none); } }
 void Equipment::askProgram(const std::string& what, const Json& data, const std::function<void(int, HostRequest&)>& answer) { auto q = std::make_shared<HostRequest>(); q->name = what; q->data = data; HostRequest* raw = q.get(); ask(q, [raw, answer](int code, const Item&) { answer(code, *raw); }); }
 
 // ---------------- 시계 ----------------
@@ -309,7 +337,7 @@ int Equipment::setClock(const std::string& s)
 // ---------------- 저장 후 재전송 ----------------
 void Equipment::s6f23(const Message& m)
 {
-    const int64 c = m.body.integer(); if (spool->count() == 0) { link->reply(m, 24, Item::B(2)); return; } if (c == 1) { spool->clear(); log.write("서버 요청으로 저장분 삭제"); } link->reply(m, 24, Item::B(0)); if (c != 1) { Outgoing o; o.unload = true; o.what = "저장분 보내기"; enqueue(o); }
+    const int64 c = m.body.integer(); if (spool->count() == 0) { link->reply(m, 24, Item::B(2)); return; } if (c == 1) { tellSpool(2); spool->clear(); log.write("서버 요청으로 저장분 삭제"); tellSpool(0); } link->reply(m, 24, Item::B(0)); if (c != 1) { Outgoing o; o.unload = true; o.what = "저장분 보내기"; enqueue(o); }
 }
 Item Equipment::setSpool(const Item& b)
 {
@@ -335,7 +363,7 @@ void Equipment::sample(const std::string& key, const std::shared_ptr<Trace>& t)
 void Equipment::stopTraces() { Lock l(sync); for (auto& t : traces) timers.cancel(t.second->timer); traces.clear(); }
 
 // ---------------- 레시피 ----------------
-static bool nameOk(const std::string& n) // 서버가 보낸 이름으로 다른 폴더에 쓰지 못하게 한다
+bool Equipment::nameOk(const std::string& n)
 {
     if (n.empty() || toLatin1(n, false).size() > 120 || n.find_first_of("\"<>|:*?\\/") != std::string::npos || trim(n) != n || n.back() == '.' || n[0] == '.') return false; for (char c : n) if ((byte)c < 32) return false;
     const std::string head = trim(upper(split(n, '.')[0])); if (head == "CON" || head == "PRN" || head == "AUX" || head == "NUL") return false; return !(head.size() == 4 && (starts(head, "COM") || starts(head, "LPT")) && head[3] >= '1' && head[3] <= '9');

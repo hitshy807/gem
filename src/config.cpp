@@ -25,11 +25,11 @@ void take(const Json& j, AlarmDef& v) { F(id); F(text); F(category); F(setEvent)
 void take(const Json& j, CommandDef& v) { F(name); F(parameters); }
 void take(const Json& j, PortDef& v) { F(id); F(inService); field(j, "auto", v.automatic); F(location); }
 void take(const Json& j, BufferDef& v) { F(id); F(type); F(capacity); }
-void take(const Json& j, Gem300Config& v) { F(enabled); F(varBase); F(eventBase); F(variableIds); F(eventIds); F(loadPorts); F(buffers); F(locations); F(eptModules); F(slots); F(maxProcessJobs); F(maxControlJobs); F(activeControlJobs); F(listOrder); F(needControlJob); F(confirmJobs); F(checkRecipe); F(acceptInLocal); }
+void take(const Json& j, Gem300Config& v) { F(enabled); F(varBase); F(eventBase); F(variableIds); F(eventIds); F(loadPorts); F(buffers); F(locations); F(eptModules); F(slots); F(maxProcessJobs); F(maxControlJobs); F(activeControlJobs); F(listOrder); F(needControlJob); F(confirmJobs); F(checkRecipe); F(acceptInLocal); F(programSelects); F(programStarts); F(startBeforeSlotMap); }
 void take(const Json& j, Config& v)
 {
     F(transport); F(mode); F(ip); F(port); F(deviceId); F(checkDeviceId); F(t3); F(t5); F(t6); F(t7); F(t8); F(linktest); F(commDelay); F(comPort); F(baud); F(t1Ms); F(t4); F(retry); F(t2); F(multiBlockInquire); F(model); F(softwareRevision); F(idFormat); F(initialControl); F(onlineMode); F(onlineCheck); F(clockFormat); F(setSystemClock);
-    F(apiPort); F(hostReplySeconds); F(recipeDir); F(recipeBodyFormat); F(allowHostRecipeDelete); F(recipeMaxBytes); F(spoolEnabled); F(spoolOverwrite); F(spoolMax); F(spoolMaxTransmit); F(gem300); F(logDir); F(dataDir); F(logDays); F(logMaxLines); F(passthrough); F(variables); F(constants); F(events); F(alarms); F(commands);
+    F(apiPort); F(hostReplySeconds); F(recipeDir); F(recipeBodyFormat); F(allowHostRecipeDelete); F(recipeMaxBytes); F(spoolEnabled); F(spoolOverwrite); F(spoolMax); F(spoolMaxTransmit); F(gem300); F(logDir); F(dataDir); F(logDays); F(logMaxLines); F(passthrough); F(askFirst); F(xgem); F(variables); F(constants); F(events); F(alarms); F(commands);
 }
 #undef F
 
@@ -51,6 +51,7 @@ void check(Config& c)
     if (!among(c.transport, { "hsms", "secs1" })) err.push_back("transport는 hsms 또는 secs1"); if (!among(c.mode, { "passive", "active" })) err.push_back("mode는 passive 또는 active"); if (c.deviceId < 0 || c.deviceId > 32767) err.push_back("deviceId는 0~32767");
     for (const auto& a : c.alarms) for (int64 e : { a.setEvent, a.clearEvent }) if (e != 0 && !ev.count(e)) err.push_back("알람 " + str(a.id) + "의 이벤트 " + str(e) + " 없음");
     for (const auto& v : c.variables) if (v.limitEvent != 0) { if (!ev.count(v.limitEvent)) err.push_back("변수 " + str(v.id) + "의 limitEvent " + str(v.limitEvent) + " 없음"); if (!isNumeric(v.fmt)) err.push_back("변수 " + str(v.id) + ": 숫자 변수만 한계값을 감시할 수 있음"); }
+    for (const auto& x : c.askFirst) if (!among(x, { "S1F15", "S1F17", "S2F15", "S3F17", "S3F25", "S3F27", "S14F19", "S16F5", "S16F23", "S16F25", "S16F27", "S16F29" })) err.push_back("askFirst에 쓸 수 없는 메시지: " + x);
     const Gem300Config& g = c.gem300;
     if (g.enabled)
     {

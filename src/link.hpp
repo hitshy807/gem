@@ -45,6 +45,7 @@ public:
     }
 };
 
+struct HsmsSettings;
 class SecsLink
 {
 public:
@@ -53,6 +54,8 @@ public:
     virtual LinkState state() = 0;
     virtual int boundPort() = 0;
     virtual void start() = 0;
+    virtual void enable(bool on) = 0;                                            // 끄면 연결을 끊고 다시 켤 때까지 연결하지도 받지도 않는다. start 전에 불러도 된다. 켤 때 포트를 열 수 없으면 Error
+    virtual void change(const HsmsSettings&) {}                                  // 꺼 둔 동안에 주소와 시간 설정을 바꾼다
     virtual Message request(int s, int f, const Item& body) = 0;                 // 답을 기다린다. 실패하면 RequestError
     virtual void giveUp(int s, int f) = 0;                                       // 보낸 요청의 답을 더 기다리지 않는다
     virtual void send(int s, int f, const Item& body) = 0;

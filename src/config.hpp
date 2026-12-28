@@ -24,6 +24,9 @@ struct Gem300Config // 300mm 웨이퍼 장비용 기능(GEM300)
     bool confirmJobs = true;      // 서버가 잡을 만들 때 장비 프로그램에 먼저 물어본다
     bool checkRecipe = true;      // 레시피가 없으면 잡을 거절한다
     bool acceptInLocal = false;   // Local 상태에서도 서버의 작업 요청을 받을지
+    bool programSelects = false;  // 대기 중인 컨트롤 잡을 장비 프로그램이 골라야(cjCommand select) 시작한다. false면 들어온 순서대로 스스로 고른다
+    bool programStarts = false;   // 준비가 끝난 프로세스 잡은 장비 프로그램이 처리를 시작했다고 알려야(pjState processing) 처리 중이 된다
+    bool startBeforeSlotMap = false; // 캐리어 번호만 확인되면 슬롯을 읽기 전이라도 잡을 시작한다(보관 칸에서 꺼낸 뒤에 슬롯을 읽는 장비)
     std::map<std::string, int64> vars, events; // 이름 → 번호 (프로그램이 채운다)
 };
 
@@ -49,6 +52,8 @@ struct Config
     // 로그
     std::string logDir = "log", dataDir = "data"; int logDays = 60, logMaxLines = 300;
     std::vector<std::string> passthrough; // 장비 프로그램이 직접 답할 메시지, 예: "S2F21"
+    std::vector<std::string> askFirst;    // 실행하기 전에 장비 프로그램에 물어볼 서버 요청. S1F15 S1F17 S2F15 S3F17 S3F25 S3F27 S14F19 S16F5 S16F23 S16F25 S16F27 S16F29 중에서
+    Json xgem;                            // XGEM과 이름이 같은 함수(xgem 폴더)만 쓰는 설정
     std::vector<VarDef> variables; std::vector<EcDef> constants; std::vector<EventDef> events; std::vector<AlarmDef> alarms; std::vector<CommandDef> commands;
     Fmt idFmt = Fmt::U4, recipeFmt = Fmt::B;
 

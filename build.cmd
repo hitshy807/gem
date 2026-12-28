@@ -25,19 +25,22 @@ set OPT=/nologo /std:c++17 /EHsc /W4 /WX /O2 /MT /utf-8 /MP
 cl %OPT% /c src\*.cpp /Fo%OBJ%\src\ || exit /b 1
 link /nologo /out:bin\GemDriver.exe %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
 move /y %OBJ%\src\main.obj %OBJ%\main.obj >nul
-rem The DLL is the same driver, with the C functions of client_c compiled in
-cl %OPT% /DGEM_DLL_BUILD /c dll\dll.cpp /Fo%OBJ%\dll\ || exit /b 1
+rem The DLL is the same driver, with the C functions of client_c and the XGEM-named functions (dll\xgem.cpp) compiled in
+cl %OPT% /DGEM_DLL_BUILD /c dll\*.cpp /Fo%OBJ%\dll\ || exit /b 1
 cl /nologo /W4 /WX /O2 /MT /utf-8 /DGEM_DLL_BUILD /c client_c\gem_client.c /Fo%OBJ%\dll\ || exit /b 1
 link /nologo /dll /def:dll\GemDriver.def /out:bin\%ARCH%\GemDriver.dll %OBJ%\dll\*.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
 del bin\%ARCH%\GemDriver.exp
+set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+if exist xgem\XGemNet.cs "%CSC%" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /warnaserror+ /nowarn:1591 /target:library /doc:bin\%ARCH%\XGemNet.xml /out:bin\%ARCH%\XGemNet.dll xgem\XGemNet.cs || exit /b 1
 if not exist test\unit.cpp goto done
 cl %OPT% /c test\unit.cpp /Fo%OBJ%\ || exit /b 1
 link /nologo /out:bin\GemUnit.exe %OBJ%\unit.obj %OBJ%\src\*.obj ws2_32.lib advapi32.lib || exit /b 1
-cl %OPT% /c test\dll_host.cpp test\dll_test.cpp /Fo%OBJ%\ || exit /b 1
+cl %OPT% /c test\dll_host.cpp test\dll_test.cpp test\xgem_test.cpp /Fo%OBJ%\ || exit /b 1
 link /nologo /out:bin\%ARCH%\GemDllHost.exe %OBJ%\dll_host.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
 link /nologo /out:bin\%ARCH%\GemDllTest.exe %OBJ%\dll_test.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
+link /nologo /out:bin\%ARCH%\GemXgemTest.exe %OBJ%\xgem_test.obj %OBJ%\src\*.obj bin\%ARCH%\GemDriver.lib ws2_32.lib advapi32.lib || exit /b 1
 rem The test counterpart (customer host and equipment program roles) is separate C# code
-"%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /r:System.Web.Extensions.dll /target:exe /out:bin\GemTest.exe test\*.cs test\peer\*.cs || exit /b 1
+"%CSC%" /nologo /utf8output /codepage:65001 /optimize+ /warn:4 /r:System.Web.Extensions.dll /target:exe /out:bin\GemTest.exe test\*.cs test\peer\*.cs || exit /b 1
 :done
 rmdir /s /q %OBJ%
 echo BUILD OK %ARCH% %VCToolsVersion%

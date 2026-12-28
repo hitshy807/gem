@@ -39,13 +39,14 @@ class SecsI : public SecsLink, public std::enable_shared_from_this<SecsI>
     struct Part { std::string data; int block = 0; int64 at = 0; };
 
     const SecsISettings cfg; Threads& threads; std::mutex io; std::condition_variable moved; std::deque<byte> rx; std::deque<std::shared_ptr<Job> > tx; PendingTable pending; Queue<Message> inbox{ 20000 }; std::map<std::string, Part> parts;
-    std::shared_ptr<Wire> wire; std::string last; int64 lastAt = 0; std::atomic<std::uint32_t> sys{ (std::uint32_t)GetTickCount64() & 0xFFFFF }; bool broken = true, faulted = false; std::atomic<bool> stopping{ false }; std::atomic<int> now{ (int)LinkState::NotConnected }; Signal stopped;
+    std::shared_ptr<Wire> wire; std::string last; int64 lastAt = 0; std::atomic<std::uint32_t> sys{ (std::uint32_t)GetTickCount64() & 0xFFFFF }; bool broken = true, faulted = false; std::atomic<bool> stopping{ false }, wanted{ true }; std::atomic<int> now{ (int)LinkState::NotConnected }; Signal stopped;
 
 public:
     SecsI(const SecsISettings& s, Threads& t) : cfg(s), threads(t) {}
     LinkState state() override { return (LinkState)now.load(); }
     int boundPort() override { return 0; }
     void start() override { auto me = shared_from_this(); threads.run([me] { me->portLoop(); }); threads.run([me] { me->dispatchLoop(); }); }
+    void enable(bool on) override { wanted = on; if (!on) breakWire(); }
     Message request(int s, int f, const Item& body) override
     {
         if (state() != LinkState::Selected) throw RequestError(Fail::NotSelected, "연결되지 않음"); std::uint32_t id = ++sys; auto p = std::make_shared<Pending>(); p->stream = s; p->function = f; p->header = head(s, f, true, id); pending.add(id, p); struct Remove { PendingTable& t; std::uint32_t id; ~Remove() { t.remove(id); } } remove = { pending, id };
@@ -71,8 +72,8 @@ private:
         std::string said; auto me = shared_from_this();
         while (!stopping)
         {
-            std::shared_ptr<Wire> w; try { w = open(); said.clear(); } catch (const std::exception& e) { if (said != e.what()) say("포트를 열 수 없음(" + cfg.port + "): " + e.what()); said = e.what(); if (stopped.wait(cfg.reopen)) return; continue; }
-            { std::lock_guard<std::mutex> l(io); if (stopping) return; rx.clear(); broken = false; wire = w; } // stop()이 이미 지나갔으면 이 포트를 닫아 줄 곳이 없다
+            if (!wanted) { if (stopped.wait(50)) return; continue; } std::shared_ptr<Wire> w; try { w = open(); said.clear(); } catch (const std::exception& e) { if (said != e.what()) say("포트를 열 수 없음(" + cfg.port + "): " + e.what()); said = e.what(); if (stopped.wait(cfg.reopen)) return; continue; }
+            { std::lock_guard<std::mutex> l(io); if (stopping) return; if (!wanted) continue; rx.clear(); broken = false; wire = w; } // stop()이나 enable(false)이 이미 지나갔으면 이 포트를 닫아 줄 곳이 없다
             last.clear(); parts.clear(); faulted = false; std::thread line([me] { me->lineLoop(); }); now = (int)LinkState::Selected; changed(LinkState::Selected, cfg.port); std::string why;
             try { byte b[512]; while (true) { int n = w->read(b, sizeof b); std::lock_guard<std::mutex> l(io); if (broken) throw Broken(); if (n > 0) { rx.insert(rx.end(), b, b + n); moved.notify_all(); } } } catch (const std::exception& e) { why = e.what(); }
             breakWire(); line.join(); dropAll(why); now = (int)LinkState::NotConnected; changed(LinkState::NotConnected, why); if (stopped.wait(1000)) return;

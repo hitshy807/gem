@@ -1,0 +1,347 @@
+# XGEM을 쓰던 프로그램이 그대로 부를 수 있도록 맞춘 함수와 이벤트의 이름, 인자 순서.
+# generate.py가 이 표로 C#, C++ 연결 코드와 설명서의 함수 목록을 만든다. 이 표를 고치면 generate.py를 다시 돌린다.
+#
+# 이름(인자:형식, ...) -- 설명
+#   형식: i 정수, s 글자, b 바이트. & 가 앞에 붙으면 돌려받는 값
+#   [n] 은 배열이고, n은 개수를 담은 인자의 이름. [+n] 은 n 배열에 든 수를 모두 더한 개수
+#   이름 앞의 ! 는 부를 수는 있지만 지원하지 않는 함수(오류 -10999를 돌려준다)
+# On으로 시작하면 이벤트
+
+## 시작과 끝
+Initialize(config:s) -- 설정 파일을 읽는다
+Start() -- 드라이버를 켠다. 켜지면 OnXGemStateEvent로 4가 온다
+Stop() -- 통신을 끊고 드라이버를 끈다. 다시 Start 할 수 있다
+Close() -- 설정까지 내려놓는다
+GEMSetEstablish(on:i) -- 서버와의 통신을 켜거나(1) 끈다(0)
+GEMSetParam(name:s, value:s) -- 주소와 시간 설정을 바꾼다. 통신을 켜기 전에 부른다
+GEMGetParam(name:s, value:&s) -- 주소와 시간 설정을 읽는다
+OnXGemStateEvent(state:i) -- 드라이버 상태가 바뀜
+OnGEMCommStateChanged(state:i) -- 통신 상태가 바뀜
+OnGEMErrorEvent(function:s, code:i) -- 함수가 0을 돌려준 뒤에 생긴 오류
+
+## 제어 상태
+GEMReqOffline() -- 장비 오프라인으로 바꾼다
+GEMReqLocal() -- 온라인 Local로 바꾼다
+GEMReqRemote() -- 온라인 Remote로 바꾼다
+GEMReqHostOffline() -- 서버 오프라인으로 바꾼다
+GEMRspOffline(msg:i, ack:i) -- 서버의 오프라인 요청에 답한다. 0이면 받아들임
+GEMRspOnline(msg:i, ack:i) -- 서버의 온라인 요청에 답한다. 0이면 받아들임
+OnGEMControlStateChanged(state:i) -- 제어 상태가 바뀜
+OnGEMReqOffline(msg:i, from:i, to:i) -- 서버가 오프라인을 요청함. 설정에서 물어보기를 켰을 때만
+OnGEMReqOnline(msg:i, from:i, to:i) -- 서버가 온라인을 요청함. 설정에서 물어보기를 켰을 때만
+
+## 변수, 이벤트, 알람
+GEMSetVariable(count:i, ids:i[count], values:s[count]) -- 변수 값을 넣는다
+GEMGetVariable(count:i, ids:i[count], values:&s[count]) -- 변수 값을 읽는다
+GEMSetVarName(count:i, names:s[count], values:s[count]) -- 변수를 이름으로 찾아 값을 넣는다
+GEMGetVarName(count:i, names:s[count], values:&s[count]) -- 변수를 이름으로 찾아 값을 읽는다
+GEMSetVariables(obj:i, id:i) -- 만들어 둔 목록을 변수에 넣는다
+GEMSetVariableEx(obj:i, id:i) -- GEMSetVariables와 같다
+GEMGetVariables(obj:&i, id:i) -- 변수의 목록을 읽을 수 있게 연다
+GEMSetEvent(id:i) -- 이벤트를 보고한다
+GEMSetAlarm(id:i, state:i) -- 알람을 켜거나(1) 끈다(0)
+GEMSetEventEnable(count:i, ids:i[count], on:i) -- 이벤트를 보고할지 정한다
+GEMGetEventEnable(count:i, ids:i[count], on:&i[count]) -- 이벤트를 보고하는지 읽는다
+GEMSetAlarmEnable(count:i, ids:i[count], on:i) -- 알람을 보고할지 정한다
+GEMGetAlarmEnable(count:i, ids:i[count], on:&i[count]) -- 알람을 보고하는지 읽는다
+GEMGetAlarmInfo(count:i, ids:i[count], codes:&i[count], texts:&s[count]) -- 알람의 종류와 설명을 읽는다
+GEMGetSVInfo(count:i, ids:i[count], mins:&s[count], maxs:&s[count]) -- 변수의 최솟값과 최댓값을 읽는다
+!GEMSetSpecificMessage(obj:i, name:s) -- 형식이 공개되어 있지 않다
+!GEMGetSpecificMessage(obj:i, name:s) -- 형식이 공개되어 있지 않다
+!GEMReqStartPolling(name:s, interval:i) -- 공유 메모리에서 값을 읽어 가는 기능은 없다
+!GEMReqStopPolling(name:s) -- 공유 메모리에서 값을 읽어 가는 기능은 없다
+OnGEMSpoolStateChanged(state:i, load:i, unload:i, fullTime:s, maxTransmit:i, count:i, total:i, failed:i) -- 통신이 끊긴 동안 쌓아 둔 보고의 상태가 바뀜
+!OnGEMNotifyPerformanceWarning(level:i) -- 이 이벤트는 오지 않는다
+
+## 설정값(EC)
+GEMRspChangeECV(msg:i, result:i) -- 서버가 설정값을 바꾸려는 요청에 답한다. 0이면 받아들임
+GEMSetECVChanged(count:i, ids:i[count], values:s[count]) -- 장비 화면에서 설정값을 바꿨다고 알린다
+GEMGetECVInfo(count:i, ids:i[count], names:&s[count], defaults:&s[count], mins:&s[count], maxs:&s[count], units:&s[count]) -- 설정값의 이름, 기본값, 범위, 단위를 읽는다
+GEMReqAllECInfo() -- 설정값 전체를 달라고 한다. OnGEMRspAllECInfo로 온다
+OnGEMReqChangeECV(msg:i, count:i, ids:i[count], values:s[count]) -- 서버가 설정값을 바꾸려 함
+OnGEMECVChanged(count:i, ids:i[count], values:s[count]) -- 설정값이 바뀜
+OnGEMRspAllECInfo(count:i, ids:i[count], names:s[count], values:s[count], defaults:s[count], mins:s[count], maxs:s[count], units:s[count]) -- 설정값 전체
+
+## 원격 명령, 화면 메시지, 시각
+GEMRspRemoteCommand(msg:i, command:s, code:i, count:i, names:s[count], codes:i[count]) -- 원격 명령에 답한다
+GEMSetTerminalMessage(terminal:i, text:s) -- 서버에 화면 메시지를 보낸다
+GEMReqGetDateTime() -- 서버에 시각을 물어본다. OnGEMRspGetDateTime으로 온다
+GEMRspGetDateTime(msg:i, time:s) -- 서버가 물어본 시각에 답한다
+GEMRspDateTime(msg:i, result:i) -- 서버가 시각을 맞추라는 요청에 답한다. 0이면 받아들임
+GEMReqLoopback(count:i, values:i[count]) -- 연결 확인용 메시지를 보낸다
+OnGEMReqRemoteCommand(msg:i, command:s, count:i, names:s[count], values:s[count]) -- 서버의 원격 명령
+OnGEMTerminalMessage(terminal:i, text:s) -- 서버가 보낸 화면 메시지
+OnGEMTerminalMultiMessage(terminal:i, count:i, texts:s[count]) -- 서버가 보낸 여러 줄의 화면 메시지
+OnGEMReqGetDateTime(msg:i) -- 서버가 장비 시각을 물어봄
+OnGEMRspGetDateTime(time:s) -- 서버가 알려 준 시각
+OnGEMReqDateTime(msg:i, time:s) -- 서버가 시각을 맞추라고 함
+OnGEMRspLoopback(count:i, values:i[count]) -- 연결 확인용 메시지의 답
+
+## 레시피
+GEMSetPPChanged(mode:i, recipe:s, length:i, body:b[length]) -- 장비에서 레시피를 만들거나(1) 고치거나(2) 지웠다고(3) 알린다
+GEMSetPPFmtChanged(mode:i, recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], params:s[+paramCounts]) -- 위와 같다. 항목형 레시피
+GEMReqPPLoadInquire(recipe:s, length:i) -- 레시피를 올려도 되는지 서버에 물어본다
+GEMRspPPLoadInquire(msg:i, recipe:s, result:i) -- 서버가 레시피를 내려도 되는지 물어본 것에 답한다
+GEMReqPPSend(recipe:s, length:i, body:b[length]) -- 레시피를 서버로 보낸다
+GEMRspPPSend(msg:i, recipe:s, result:i) -- 서버가 보낸 레시피를 받았는지 답한다
+GEMReqPP(recipe:s) -- 서버에 레시피를 달라고 한다
+GEMRspPP(msg:i, recipe:s, length:i, body:b[length]) -- 서버가 달라고 한 레시피를 준다
+GEMRspPPDelete(msg:i, count:i, recipes:s[count], result:i) -- 서버의 레시피 삭제 요청에 답한다
+GEMRspPPList(msg:i, count:i, recipes:s[count]) -- 서버가 물어본 레시피 목록을 준다
+GEMReqPPFmtSend(recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], params:s[+paramCounts]) -- 항목형 레시피를 서버로 보낸다
+GEMReqPPFmtSend2(recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], names:s[+paramCounts], values:s[+paramCounts]) -- 항목마다 이름과 값이 있는 레시피를 서버로 보낸다
+GEMRspPPFmtSend(msg:i, recipe:s, result:i) -- 서버가 보낸 항목형 레시피를 받았는지 답한다
+GEMReqPPFmt(recipe:s) -- 서버에 항목형 레시피를 달라고 한다
+GEMRspPPFmt(msg:i, recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], params:s[+paramCounts]) -- 서버가 달라고 한 항목형 레시피를 준다
+GEMRspPPFmt2(msg:i, recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], names:s[+paramCounts], values:s[+paramCounts]) -- 위와 같다. 항목마다 이름과 값이 있는 레시피
+GEMReqPPFmtVerification(recipe:s, count:i, codes:i[count], lines:s[count], texts:s[count]) -- 받은 레시피를 검사한 결과를 서버에 알린다
+GEMReqPPSendEx(recipe:s, path:s) -- 레시피 파일을 서버로 보낸다
+GEMRspPPSendEx(msg:i, recipe:s, path:s, result:i) -- 서버가 보낸 레시피 파일을 받았는지 답한다
+GEMReqPPEx(recipe:s, path:s) -- 서버에 레시피를 파일로 달라고 한다
+GEMRspPPEx(msg:i, recipe:s, path:s) -- 서버가 달라고 한 레시피를 파일로 준다
+OnGEMReqPPLoadInquire(msg:i, recipe:s, length:i) -- 서버가 레시피를 내려도 되는지 물어봄
+OnGEMRspPPLoadInquire(recipe:s, result:i) -- GEMReqPPLoadInquire의 답
+OnGEMReqPPSend(msg:i, recipe:s, length:i, body:b[length]) -- 서버가 레시피를 보냄
+OnGEMRspPPSend(recipe:s, result:i) -- GEMReqPPSend의 답
+OnGEMReqPP(msg:i, recipe:s) -- 서버가 레시피를 달라고 함
+OnGEMRspPP(recipe:s, length:i, body:b[length]) -- GEMReqPP의 답
+OnGEMReqPPDelete(msg:i, count:i, recipes:s[count]) -- 서버가 레시피를 지우라고 함
+OnGEMReqPPList(msg:i) -- 서버가 레시피 목록을 달라고 함
+OnGEMReqPPFmtSend(msg:i, recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], params:s[+paramCounts]) -- 서버가 항목형 레시피를 보냄
+OnGEMReqPPFmtSend2(msg:i, recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], names:s[+paramCounts], values:s[+paramCounts]) -- 위와 같다. 항목마다 이름과 값이 있는 레시피
+OnGEMRspPPFmtSend(recipe:s, result:i) -- GEMReqPPFmtSend의 답
+OnGEMReqPPFmt(msg:i, recipe:s) -- 서버가 항목형 레시피를 달라고 함
+OnGEMRspPPFmt(recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], params:s[+paramCounts]) -- GEMReqPPFmt의 답
+OnGEMRspPPFmt2(recipe:s, model:s, revision:s, count:i, codes:s[count], paramCounts:i[count], names:s[+paramCounts], values:s[+paramCounts]) -- 위와 같다. 항목마다 이름과 값이 있는 레시피
+OnGEMRspPPFmtVerification(recipe:s, result:i) -- GEMReqPPFmtVerification의 답
+OnGEMReqPPSendEx(msg:i, recipe:s, path:s) -- 서버가 레시피를 보냄. 내용은 파일로 온다
+OnGEMRspPPSendEx(recipe:s, path:s, result:i) -- GEMReqPPSendEx의 답
+OnGEMReqPPEx(msg:i, recipe:s, path:s) -- 서버가 레시피를 달라고 함. 내용은 파일로 준다
+OnGEMRspPPEx(recipe:s, path:s) -- GEMReqPPEx의 답. 내용은 파일로 온다
+
+## 메시지 직접 만들기
+MakeObject(obj:&i) -- 빈 목록을 만든다
+SetListItem(obj:i, count:i) -- 목록을 넣는다. 이어서 넣는 count개가 그 안에 들어간다
+GetListItem(obj:i, count:&i) -- 목록을 읽는다. 이어서 읽는 count개가 그 안에 든 것이다
+GetCurrentItemInfo(obj:i, type:&i, count:&i) -- 다음에 읽을 항목의 형식 코드와 개수
+GetAllStringItem(obj:i, text:&s) -- 전체를 글자 하나로 읽는다
+SetAllStringItem(obj:i, text:s) -- 글자 하나로 전체를 넣는다
+SendSECSMessage(obj:i, stream:i, function:i, sys:i) -- 만든 메시지를 보낸다
+OpenGEMObject(query:&i, type:s, name:s) -- 캐리어, 잡, 기판의 속성을 읽을 수 있게 연다
+GetAttrData(obj:&i, query:i, name:s) -- 연 것에서 속성 하나를 읽는다
+CloseGEMObject(query:i) -- 연 것을 닫는다
+OnSECSMessageReceived(obj:i, stream:i, function:i, sys:i) -- 직접 처리하기로 한 메시지가 옴
+!OnGEMSecondaryMsgReceived(stream:i, function:i, sys:i, first:s, second:s, third:s) -- 이 이벤트는 오지 않는다
+
+## 가동 상태(E116)
+EPTSetModuleState(module:s, state:i, task:s, reason:i, text:s) -- 단위 하나의 가동 상태를 알린다
+EPTSetEquipmentState(state:i, reason:i, text:s) -- 장비 전체의 가동 상태를 알린다
+
+## 로드포트와 캐리어(E87)
+CMSSetLPInfo(loc:s, transfer:i, access:i, reserved:i, associated:i, carrier:s) -- 로드포트의 상태를 한 번에 정한다. 처음 켰을 때
+CMSSetCarrierLocationInfo(loc:s, carrier:s) -- 캐리어 자리에 무엇이 있는지 정한다. 처음 켰을 때
+CMSSetCarrierInfo(carrier:s, loc:s, idState:i, mapState:i, access:i, map:s, count:i, lots:s[count], substrates:s[count], usage:s) -- 캐리어 하나의 정보를 되살린다
+CMSDelCarrierInfo(carrier:s) -- 캐리어 하나의 정보를 지운다
+CMSDelAllCarrierInfo() -- 캐리어 정보를 모두 지운다
+CMSGetAllCarrierInfo(obj:&i, count:&i) -- 캐리어 전체를 읽을 수 있게 연다
+CMSSetPresenceSensor(loc:s, state:i) -- 캐리어 감지 센서가 켜짐(1)·꺼짐(0)
+CMSSetCarrierOnOff(loc:s, state:i) -- 캐리어가 놓임(1)·치워짐(0)
+CMSSetPIOSignalState(loc:s, signal:i, state:i) -- 자동 반송 신호가 바뀜
+CMSSetReadyToLoad(loc:s) -- 캐리어를 놓을 수 있음
+CMSSetReadyToUnload(loc:s) -- 캐리어를 가져갈 수 있음
+CMSSetCarrierMovement(loc:s, carrier:s) -- 캐리어를 이 자리로 옮겼음
+CMSSetCarrierAccessing(loc:s, state:i, carrier:s) -- 캐리어를 쓰기 시작함(1), 다 씀(2), 도중에 멈춤(3)
+CMSSetCarrierID(loc:s, carrier:s, result:i) -- 캐리어 번호를 읽은 결과
+CMSSetSlotMap(loc:s, map:s, carrier:s, result:i) -- 슬롯을 읽은 결과
+CMSSetCarrierIDStatus(carrier:s, state:i) -- 번호 확인 상태를 직접 정한다
+CMSSetSlotMapStatus(carrier:s, state:i) -- 슬롯 확인 상태를 직접 정한다
+CMSSetSubstrateCount(carrier:s, count:i) -- 캐리어 안의 기판 수
+CMSSetUsage(carrier:s, usage:s) -- 캐리어의 쓰임새
+CMSSetCarrierOutStart(loc:s, carrier:s) -- 보관 칸에서 로드포트로 내보내기 시작함
+CMSSetBufferCapacityChanged(part:s, type:s, capacity:i, free:i, unprocessed:i) -- 보관 칸의 남은 수. 드라이버가 스스로 세므로 값은 쓰지 않는다
+CMSSetMaterialArrived(material:s) -- 자재가 도착했음
+CMSReqBind(loc:s, carrier:s, map:s) -- 로드포트에 올 캐리어를 정해 둔다
+CMSReqCancelBind(loc:s, carrier:s) -- 위에서 정한 것을 없앤다
+CMSReqProceedCarrier(loc:s, carrier:s, map:s, count:i, lots:s[count], substrates:s[count], usage:s) -- 작업자가 캐리어를 확인했음
+CMSReqCancelCarrier(loc:s, carrier:s) -- 작업자가 캐리어를 돌려보냄
+CMSReqCarrierIn(loc:s, carrier:s) -- 작업자가 캐리어를 보관 칸에 넣으라고 함
+CMSReqCarrierReCreate(loc:s, carrier:s) -- 같은 캐리어를 새로 온 것처럼 다시 처리한다
+CMSReqChangeServiceStatus(loc:s, state:i) -- 작업자가 로드포트를 쓰거나 쓰지 않기로 함
+CMSReqChangeAccess(mode:i, loc:s) -- 작업자가 반송 방식을 바꿈. 0 수동, 1 자동
+CMSRspCancelCarrier(msg:i, loc:s, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCancelCarrier에 답한다
+CMSRspCancelCarrierAtPort(msg:i, loc:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCancelCarrierAtPort에 답한다
+CMSRspCancelCarrierOut(msg:i, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCancelCarrierOut에 답한다
+CMSRspCarrierIn(msg:i, loc:s, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCarrierIn에 답한다
+CMSRspCarrierOut(msg:i, loc:s, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCarrierOut에 답한다
+CMSRspCarrierRelease(msg:i, loc:s, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCarrierRelease에 답한다
+CMSRspChangeAccess(msg:i, mode:i, result:i, errors:i, locs:s[errors], codes:i[errors], texts:s[errors]) -- OnCMSReqChangeAccess에 답한다
+CMSRspChangeServiceStatus(msg:i, loc:s, state:i, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqChangeServiceStatus에 답한다
+CMSRspCarrierTagReadData(msg:i, loc:s, carrier:s, data:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCarrierTagReadData에 답한다
+CMSRspCarrierTagWriteData(msg:i, loc:s, carrier:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCMSReqCarrierTagWriteData에 답한다
+GetCarrierID(obj:i, index:i, carrier:&s) -- index번째 캐리어의 번호
+GetCarrierLocID(obj:i, index:i, loc:&s) -- 있는 자리
+GetCarrierIDStatus(obj:i, index:i, state:&i) -- 번호 확인 상태
+GetCarrierSlotMapStatus(obj:i, index:i, state:&i) -- 슬롯 확인 상태
+GetCarrierAccessingStatus(obj:i, index:i, state:&i) -- 사용 상태
+GetCarrierContentsMapCount(obj:i, index:i, count:&i) -- 로트·기판 번호의 개수
+GetCarrierContentsMap(obj:i, index:i, count:i, lots:&s[count], substrates:&s[count]) -- 로트·기판 번호
+GetCarrierSlotMap(obj:i, index:i, map:&s) -- 슬롯
+GetCarrierUsage(obj:i, index:i, usage:&s) -- 쓰임새
+GetCarrierClose(obj:i) -- 연 것을 닫는다
+OnCMSTransferStateChanged(loc:s, state:i) -- 로드포트의 반송 상태가 바뀜
+OnCMSAccessModeStateChanged(loc:s, state:i) -- 반송 방식이 바뀜
+OnCMSReservationStateChanged(loc:s, state:i) -- 예약 상태가 바뀜
+OnCMSAssociationStateChanged(loc:s, state:i) -- 로드포트와 캐리어의 짝이 바뀜
+OnCMSCarrierIDStatusChanged(loc:s, state:i, carrier:s) -- 번호 확인 상태가 바뀜
+OnCMSSlotMapStatusChanged(loc:s, state:i, carrier:s) -- 슬롯 확인 상태가 바뀜
+OnCMSCarrierAccessStatusChanged(loc:s, state:i, carrier:s) -- 사용 상태가 바뀜
+OnCMSCarrierVerifySucceeded(type:i, loc:s, carrier:s, map:s, count:i, lots:s[count], substrates:s[count], usage:s) -- 서버가 확인함. type 0 번호, 1 슬롯
+OnCMSCarrierVerifyFailed(type:i, loc:s, carrier:s, reason:i) -- 확인되지 않음
+OnCMSCarrierIDVerifyDisplay(loc:s, carrier:s, type:i, result:i) -- 온라인 Remote가 아닐 때 작업자가 번호를 확인해야 함
+OnCMSSlotMapVerifyDisplay(loc:s, carrier:s, type:i, map:s, readMap:s, result:i) -- 온라인 Remote가 아닐 때 작업자가 슬롯을 확인해야 함
+OnCMSCarrierDeleted(carrier:s) -- 캐리어 정보가 지워짐
+OnCMSCarrierReCreated(loc:s, carrier:s) -- 캐리어를 다시 처리하게 됨
+OnCMSCarrierInStart(loc:s, carrier:s) -- 보관 칸으로 옮기기 시작할 때
+OnCMSSubstrateCountChanged(carrier:s, count:i) -- 기판 수가 바뀜
+OnCMSUsageChanged(carrier:s, usage:s) -- 쓰임새가 바뀜
+OnCMSCancelAllCarrierOut() -- 서버가 내보내기를 모두 취소함
+OnCMSServiceReceived(service:i, loc:s, carrier:s, map:s, count:i, lots:s[count], substrates:s[count], usage:s) -- 서버의 예약(1)·예고(8) 요청을 받아들였음
+OnCMSReqCancelCarrier(msg:i, loc:s, carrier:s) -- 서버가 캐리어를 돌려보내라고 함
+OnCMSReqCancelCarrierAtPort(msg:i, loc:s) -- 서버가 로드포트의 캐리어를 돌려보내라고 함
+OnCMSReqCancelCarrierOut(msg:i, carrier:s) -- 서버가 내보내기를 취소함
+OnCMSReqCarrierIn(msg:i, loc:s, carrier:s) -- 서버가 보관 칸에 넣으라고 함
+OnCMSReqCarrierOut(msg:i, loc:s, carrier:s) -- 서버가 보관 칸에서 내보내라고 함
+OnCMSReqCarrierRelease(msg:i, loc:s, carrier:s) -- 서버가 고정을 풀라고 함
+OnCMSReqChangeAccess(msg:i, mode:i, count:i, locs:s[count]) -- 서버가 반송 방식을 바꾸라고 함
+OnCMSReqChangeServiceStatus(msg:i, loc:s, state:i) -- 서버가 로드포트를 쓰거나 쓰지 말라고 함
+OnCMSReqCarrierTagReadData(msg:i, loc:s, carrier:s, segment:s, length:i) -- 서버가 캐리어 꼬리표를 읽으라고 함
+OnCMSReqCarrierTagWriteData(msg:i, loc:s, carrier:s, segment:s, length:i, data:s) -- 서버가 캐리어 꼬리표에 쓰라고 함
+OnCMSRspBind(loc:s, carrier:s, result:i) -- CMSReqBind의 결과
+OnCMSRspCancelBind(loc:s, carrier:s, result:i) -- CMSReqCancelBind의 결과
+OnCMSRspProceedCarrier(loc:s, carrier:s, count:i, lots:s[count], substrates:s[count], usage:s, result:i) -- CMSReqProceedCarrier의 결과
+OnCMSRspCancelCarrier(loc:s, carrier:s, result:i) -- CMSReqCancelCarrier의 결과
+OnCMSRspCarrierIn(loc:s, carrier:s, result:i) -- CMSReqCarrierIn의 결과
+OnCMSRspCarrierReCreate(loc:s, carrier:s, result:i) -- CMSReqCarrierReCreate의 결과
+OnCMSRspChangeServiceStatus(loc:s, state:i, result:i) -- CMSReqChangeServiceStatus의 결과
+OnCMSRspChangeAccess(mode:i, loc:s, result:i) -- CMSReqChangeAccess의 결과
+
+## 프로세스 잡(E40)
+PJReqCreate(job:s, format:i, auto:i, order:i, count:i, materials:s[count], slots:s[count], method:i, recipe:s, params:i, names:s[params], values:s[params]) -- 장비에서 잡을 만든다
+PJReqCommand(command:i, job:s) -- 장비에서 잡에 명령한다
+PJReqGetJob(job:s) -- 잡 하나를 달라고 한다. OnPJRspGetJob으로 온다
+PJReqGetAllJobID() -- 잡 번호 전체를 달라고 한다. OnPJRspGetAllJobID로 온다
+PJSettingUpStart(job:s) -- 준비를 시작했음
+PJSettingUpCompt(job:s) -- 준비가 끝났음
+PJSetState(job:s, state:i) -- 잡의 상태를 알린다
+PJSetJobInfo(job:s, format:i, auto:i, order:i, count:i, materials:s[count], slots:s[count], method:i, recipe:s, params:i, names:s[params], values:s[params]) -- 잡 하나를 되살린다
+PJDelJobInfo(job:s) -- 잡 하나를 지운다
+PJDelAllJobInfo() -- 잡을 모두 지운다
+PJGetAllJobInfo(obj:&i, count:&i) -- 잡 전체를 읽을 수 있게 연다
+PJRspVerify(msg:i, count:i, jobs:s[count], result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnPJReqVerify에 답한다. 0이면 받아들임
+PJRspCommand(msg:i, command:i, job:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnPJReqCommand에 답한다. 1이면 받아들임
+PJRspSetRcpVariable(msg:i, job:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnPJReqSetRecipeVariable에 답한다. 1이면 받아들임
+PJRspSetStartMethod(msg:i, count:i, jobs:s[count], result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnPJReqSetStartMethod에 답한다. 1이면 받아들임
+PJRspSetMtrlOrder(msg:i, result:i) -- OnPJReqSetMtrlOrder에 답한다. 1이면 받아들임
+GetPRJobID(obj:i, index:i, job:&s) -- index번째 잡의 번호
+GetPRJobState(obj:i, index:i, state:&i) -- 상태
+GetPRJobAutoStart(obj:i, index:i, auto:&i) -- 자동 시작인지
+GetPRJobMtrlOrder(obj:i, index:i, order:&i) -- 처리 순서
+GetPRJobMtrlFormat(obj:i, index:i, format:&i) -- 자재 형식
+GetPRJobCarrierCount(obj:i, index:i, count:&i) -- 자재 수
+GetPRJobCarrier(obj:i, index:i, count:i, carriers:&s[count], slots:&s[count]) -- 자재와 슬롯
+GetPRJobRcpID(obj:i, index:i, recipe:&s) -- 레시피
+GetPRJobRcpParamCount(obj:i, index:i, count:&i) -- 레시피 변수의 수
+GetPRJobRcpParam(obj:i, index:i, count:i, names:&s[count], values:&s[count]) -- 레시피 변수
+GetPRJobClose(obj:i) -- 연 것을 닫는다
+OnPJReqVerify(msg:i, count:i, jobs:s[count], formats:i[count], autos:i[count], orders:i[count], materialCounts:i[count], materials:s[+materialCounts], slots:s[+materialCounts], methods:i[count], recipes:s[count], paramCounts:i[count], names:s[+paramCounts], values:s[+paramCounts]) -- 서버가 잡을 만들려고 함
+OnPJCreated(job:s, format:i, auto:i, order:i, count:i, materials:s[count], slots:s[count], method:i, recipe:s, params:i, names:s[params], values:s[params]) -- 잡이 만들어짐
+OnPJStateChanged(job:s, state:i) -- 잡의 상태가 바뀜
+OnPJSettingUpStart(job:s) -- 준비를 시작할 차례가 됨
+OnPJManualStartDisplay(job:s) -- 온라인 Remote가 아닐 때 작업자가 시작해야 함
+OnPJDeleted(job:s) -- 잡이 지워짐
+OnPJReqCommand(msg:i, job:s, command:i) -- 서버의 명령, 또는 시작할 차례가 됨
+OnPJReqSetRecipeVariable(msg:i, job:s, params:i, names:s[params], values:s[params]) -- 서버가 레시피 변수를 바꾸려고 함
+OnPJReqSetStartMethod(msg:i, count:i, jobs:s[count], auto:i) -- 서버가 자동 시작인지를 바꾸려고 함
+OnPJReqSetMtrlOrder(msg:i, order:i) -- 서버가 처리 순서를 바꾸려고 함
+OnPJRspCreate(job:s, result:i) -- PJReqCreate의 결과
+OnPJRspCommand(job:s, command:i, result:i) -- PJReqCommand의 결과
+OnPJRspGetJob(job:s, format:i, auto:i, order:i, count:i, materials:s[count], slots:s[count], method:i, recipe:s, params:i, names:s[params], values:s[params]) -- PJReqGetJob의 답
+OnPJRspGetAllJobID(count:i, jobs:s[count]) -- PJReqGetAllJobID의 답
+
+## 컨트롤 잡(E94)
+CJReqCreate(job:s, auto:i, count:i, processJobs:s[count]) -- 장비에서 잡을 만든다
+CJReqCommand(job:s, command:i, name:s, value:s) -- 장비에서 잡에 명령한다
+CJReqSelect(job:s) -- 이 잡을 진행하기로 고른다
+CJReqHOQJob(job:s) -- 맨 앞으로 옮긴다
+CJGetHOQJob() -- 맨 앞의 잡을 달라고 한다. OnCJGetHOQJob으로 온다
+CJReqGetJob(job:s) -- 잡 하나를 달라고 한다. OnCJRspGetJob으로 온다
+CJReqGetAllJobID() -- 잡 번호 전체를 달라고 한다. OnCJRspGetAllJobID로 온다
+CJSetJobInfo(job:s, state:i, auto:i, count:i, processJobs:s[count]) -- 잡 하나를 되살린다
+CJDelJobInfo(job:s) -- 잡 하나를 지운다
+CJDelAllJobInfo() -- 잡을 모두 지운다
+CJGetAllJobInfo(obj:&i, count:&i) -- 잡 전체를 읽을 수 있게 연다
+CJRspVerify(msg:i, job:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCJReqVerify에 답한다. 0이면 받아들임
+CJRspCommand(msg:i, job:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnCJReqCommand에 답한다. 1이면 받아들임
+GetCtrlJobID(obj:i, index:i, job:&s) -- index번째 잡의 번호
+GetCtrlJobState(obj:i, index:i, state:&i) -- 상태
+GetCtrlJobStartMethod(obj:i, index:i, auto:&i) -- 자동 시작인지
+GetCtrlJobPRJobCount(obj:i, index:i, count:&i) -- 프로세스 잡의 수
+GetCtrlJobPRJobIDs(obj:i, index:i, count:i, jobs:&s[count]) -- 프로세스 잡의 번호
+GetCtrlJobClose(obj:i) -- 연 것을 닫는다
+OnCJCreated(job:s, auto:i, count:i, processJobs:s[count]) -- 잡이 만들어짐
+OnCJStateChanged(job:s, state:i) -- 잡의 상태가 바뀜
+OnCJManualStartDisplay(job:s) -- 온라인 Remote가 아닐 때 작업자가 시작해야 함
+OnCJDeleted(job:s) -- 잡이 지워짐
+OnCJHOQJobChanged(job:s) -- 맨 앞의 잡이 바뀜
+OnCJReqVerify(msg:i, job:s, carriers:i, carrierIds:s[carriers], count:i, processJobs:s[count], order:i, auto:i) -- 서버가 잡을 만들려고 함. 설정에서 물어보기를 켰을 때만
+OnCJReqCommand(msg:i, job:s, command:i) -- 서버의 명령. 설정에서 물어보기를 켰을 때만
+OnCJRspCreate(job:s, result:i) -- CJReqCreate의 결과
+OnCJRspCommand(job:s, command:i, result:i) -- CJReqCommand의 결과
+OnCJRspSelect(job:s, result:i) -- CJReqSelect의 결과
+OnCJRspHOQJob(job:s, result:i) -- CJReqHOQJob의 결과
+OnCJGetHOQJob(job:s) -- CJGetHOQJob의 답
+OnCJRspGetJob(job:s, auto:i, count:i, processJobs:s[count], result:i) -- CJReqGetJob의 답
+OnCJRspGetAllJobID(count:i, jobs:s[count]) -- CJReqGetAllJobID의 답
+
+## 기판(E90)
+STSSetSubstLocationInfo(loc:s, substrate:s) -- 기판 자리에 무엇이 있는지 정한다. 처음 켰을 때
+STSSetBatchLocationInfo(loc:s, substrate:s) -- 위와 같다. 여러 장을 한꺼번에 처리하는 자리
+STSSetSubstrateInfo(loc:s, substrate:s, transport:i, processing:i, reading:i) -- 기판 하나의 정보를 되살린다
+STSDelSubstrateInfo(substrate:s) -- 기판 하나의 정보를 지운다
+STSDelAllSubstrateInfo() -- 기판 정보를 모두 지운다
+STSGetAllSubstrateInfo(obj:&i, count:&i) -- 기판 전체를 읽을 수 있게 연다
+STSSetTransport(loc:s, substrate:s, state:i) -- 기판을 이 자리로 옮겼음
+STSSetBatchTransport(count:i, locs:s[count], substrates:s[count], state:i) -- 위와 같다. 여러 장
+STSSetProcessing(loc:s, substrate:s, state:i) -- 기판의 처리 상태
+STSSetBatchProcessing(count:i, locs:s[count], substrates:s[count], state:i) -- 위와 같다. 여러 장
+STSSetSubstrateID(loc:s, substrate:s, read:s, result:i) -- 기판 번호를 읽은 결과
+STSSetMaterialArrived(material:s) -- 자재가 도착했음
+STSReqCreateSubstrate(loc:s, substrate:s) -- 장비에서 기판을 등록한다
+STSReqProceedSubstrate(loc:s, substrate:s, read:s) -- 작업자가 기판을 확인했음
+STSReqCancelSubstrate(loc:s, substrate:s) -- 작업자가 기판을 확인하지 않음
+STSReqDeleteSubstrate(loc:s, substrate:s) -- 장비에서 기판 등록을 지운다
+STSRspCreateSubstrate(msg:i, loc:s, substrate:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnSTSReqCreateSubstrate에 답한다
+STSRspCancelSubstrate(msg:i, loc:s, substrate:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnSTSReqCancelSubstrate에 답한다
+STSRspUpdateSubstrate(msg:i, loc:s, substrate:s, result:i, errors:i, codes:i[errors], texts:s[errors]) -- OnSTSReqUpdateSubstrate에 답한다
+STSRspDeleteSubstrate(msg:i, loc:s, substrate:s, result:i) -- OnSTSReqDeleteSubstrate에 답한다
+GetSubstrateID(obj:i, index:i, substrate:&s) -- index번째 기판의 번호
+GetSubstrateState(obj:i, index:i, transport:&i, processing:&i, reading:&i) -- 위치, 처리, 번호 확인 상태
+GetSubstrateLocID(obj:i, index:i, loc:&s) -- 있는 자리
+GetSubstrateClose(obj:i) -- 연 것을 닫는다
+OnSTSSubstLocStateChanged(loc:s, state:i) -- 기판 자리가 비거나(0) 참(1)
+OnSTSBatchLocStateChanged(loc:s, state:i) -- 위와 같다. 여러 장을 한꺼번에 처리하는 자리
+OnSTSTransportChanged(loc:s, substrate:s, state:i) -- 기판의 위치 상태가 바뀜
+OnSTSProcessingChanged(loc:s, substrate:s, state:i) -- 기판의 처리 상태가 바뀜
+OnSTSReadingChanged(loc:s, substrate:s, state:i) -- 기판 번호의 확인 상태가 바뀜
+OnSTSSubstrateCreated(loc:s, substrate:s, type:i, transport:i, processing:i) -- 기판이 등록됨
+OnSTSSubstrateDeleted(substrate:s) -- 기판 등록이 지워짐
+OnSTSConfirmSucceeded(loc:s, substrate:s, read:s) -- 기판 번호가 확인됨
+OnSTSConfirmFailed(loc:s, substrate:s) -- 기판 번호가 확인되지 않음
+OnSTSConfirmDisplay(loc:s, substrate:s, read:s) -- 온라인 Remote가 아닐 때 작업자가 기판 번호를 확인해야 함
+OnSTSReqCreateSubstrate(msg:i, loc:s, substrate:s) -- 서버가 기판을 등록하려고 함
+OnSTSReqCancelSubstrate(msg:i, loc:s, substrate:s) -- 서버가 기판을 확인하지 않음
+OnSTSReqUpdateSubstrate(msg:i, loc:s, substrate:s, type:i, transport:i, processing:i) -- 서버가 기판 정보를 바꾸려고 함
+OnSTSReqDeleteSubstrate(msg:i, loc:s, substrate:s) -- 서버가 기판 등록을 지우려고 함
+OnSTSRspCreateSubstrate(loc:s, substrate:s, result:i) -- STSReqCreateSubstrate의 결과
+OnSTSRspCancelSubstrate(loc:s, substrate:s, result:i) -- STSReqCancelSubstrate의 결과
+OnSTSRspDeleteSubstrate(loc:s, substrate:s, result:i) -- STSReqDeleteSubstrate의 결과
